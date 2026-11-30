@@ -11,6 +11,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-api-remote-access/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { AccountView, AccountDetails } from '@deepseek-ai/dsh-deepseek-account/types'
+import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
 import type { OnboardingChange } from './onboarding-contract.ts'
 import type { PlatformBridge } from './PlatformOverlay.tsx'
 import { ContactConfig, CONTACT_CONFIG_GLOBAL } from '../contact-config.ts'
@@ -194,6 +195,12 @@ export function apply(ctx: Context): void {
       onClose(reason)
       if (reason === 'returned' && page === 'top-up') void refreshAfterReturn(refreshing, reRead)
     })
+  // The launcher menu item ledger projected into ordered, locale-aware rows:
+  // feature plugins register entries whose components render nothing — only
+  // the options (id, order, label) travel into the launcher's dropdown.
+  let menuItemsVersion = -1
+  let menuItemsRevision = -1
+  let menuItems: readonly { id: string; label: string }[] = []
   const operations: AccountSectionInjected = {
     avatarFailed: (value) => { avatar.failed(value) },
     subscribeSessionExpired: listener => ctx.remote.$on('deepseek-account/session-expired', listener),
@@ -241,6 +248,34 @@ export function apply(ctx: Context): void {
       theme: {
         getSnapshot: () => ctx.theme.getTheme(),
         subscribe: listener => ctx.on('theme/change', listener),
+      },
+      menuItems: {
+        getSnapshot: () => {
+          const version = ctx.slots.getVersion('settings.launcher.menu.item')
+          const revision = ctx.locale.getSnapshot().revision
+          if (version !== menuItemsVersion || revision !== menuItemsRevision) {
+            menuItemsVersion = version
+            menuItemsRevision = revision
+            menuItems = ctx.slots.entries('settings.launcher.menu.item')
+              .map(entry => ({
+                /* v8 ignore next -- list-slot registration requires id */
+                id: entry.options.id ?? '',
+                order: entry.options.order ?? 0,
+                label: resolveSlotLabel(entry.options.label) ?? '',
+              }))
+              .sort((a, b) => a.order - b.order)
+              .map(({ id, label }) => ({ id, label }))
+          }
+          return menuItems
+        },
+        subscribe: (listener) => {
+          const offLedger = ctx.slots.subscribe('settings.launcher.menu.item', listener)
+          const offLocale = ctx.locale.subscribe(listener)
+          return () => {
+            offLedger()
+            offLocale()
+          }
+        },
       },
     },
     async start() {
@@ -331,7 +366,9 @@ export function apply(ctx: Context): void {
     }, AccountPlatformHost))
   }
   ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('settings.launcher', () => ctx.slots.register({
-    name: 'settings.launcher', locale: 'settings.account', inject: () => operations,
+    name: 'settings.launcher', locale: 'settings.account',
+    children: { 'settings.launcher.menu.item': { kind: 'list', scope: 'root' } },
+    inject: () => operations,
   }, AccountMenu)))
   ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('settings.section', () => {
     let unregister: (() => void) | undefined

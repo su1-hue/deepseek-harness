@@ -38,6 +38,14 @@ export interface AccountSnapshot {
   desktopOnboardingVisible?: boolean
 }
 
+/** One contributed launcher menu row (options only; the entry component renders nothing). */
+export interface LauncherMenuItemEntry {
+  /** Stable menu key; the launcher routes the click to the shell's `openSection`. */
+  id: string
+  /** Registrant-localized row text. */
+  label: string
+}
+
 /** Host operations injected into the Cordis-free account component. */
 export interface AccountSectionInjected {
   /** @param snapshot - picture attempt whose rendered image failed; superseded attempts are ignored. */
@@ -60,6 +68,8 @@ export interface AccountSectionInjected {
     account: HostObservable<AccountSnapshot>
     /** Palette the Platform login pages follow. */
     theme: HostObservable<ThemeSnapshot>
+    /** Ordered, locale-aware projection of the launcher menu item ledger. */
+    menuItems: HostObservable<readonly LauncherMenuItemEntry[]>
   }
   /**
    * Retry a failed avatar and read the profile, balance, bonus wallets and unnotified bonus once. The Settings launcher

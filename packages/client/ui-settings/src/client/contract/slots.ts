@@ -15,6 +15,17 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotMap {
     /** Optional sidebar account launcher; opens the shell-owned settings panel. */
     'settings.launcher': { kind: 'single'; scope: 'root'; owner: SettingsLauncherOwnerProps }
+    /**
+     * One contributed row inside the sidebar account launcher menu, after the
+     * built-in rows (feature plugins such as a consent queue). The launcher
+     * owner projects the options into its dropdown and never renders the
+     * entry component (which renders nothing). Options: `id` (stable menu
+     * key — the launcher routes the click to `openSection`), `order` (row
+     * position inside the contributed block), `label` (registrant-localized
+     * row text). Declared at runtime by the account launcher entry; the type
+     * lives here so contributor plugins depend only on the settings contract.
+     */
+    'settings.launcher.menu.item': { kind: 'list'; scope: 'root'; owner: SettingsLauncherMenuItemOwnerProps }
 
     /**
      * The sidebar-foot trigger row content: icon + label, supplied as slot
@@ -152,4 +163,12 @@ export interface SettingsLauncherOwnerProps {
   openSettings: () => void
   /** @param id - registered onboarding editor to open explicitly. */
   openOnboarding: (id: string) => void
+  /** Open the settings panel directly on one registered section (contributed launcher rows deep-link here). */
+  openSection: (id: string) => void
+}
+
+/** Launcher menu item projection face: the owner consumes options only, never the component. */
+export interface SettingsLauncherMenuItemOwnerProps {
+  /** The entry component renders nothing; the launcher projects the options. */
+  children?: never
 }
