@@ -1,0 +1,101 @@
+/** What the browser half registers, and that it degrades without the core menu-item slot. */
+
+import { Context } from '@deepseek-ai/cordis'
+import { describe, expect, it } from 'vitest'
+import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
+import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
+import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
+import { apply, inject } from '../src/client/index.ts'
+import { apply as hostApply } from '../src/index.ts'
+
+// The lane has no jsdom `window`, so browser-language detection never runs and
+// a fresh LocaleRuntime opens on FALLBACK_LOCALE (en).
+
+async function bench() {
+  const ctx = new Context()
+  await ctx.plugin(SlotRegistry).await()
+  const locale = new LocaleRuntime(ctx)
+  ctx.provide('locale', locale)
+  return { ctx, slots: ctx.get('slots') as SlotRegistry, locale }
+}
+
+/** The Settings shell's root entry, declaring the section and launcher slots. */
+function declareSectionSlot(slots: SlotRegistry): () => void {
+  return slots.register({
+    name: 'root',
+    children: {
+      'settings.section': { kind: 'list', scope: 'root' },
+      'settings.launcher': { kind: 'single', scope: 'root' },
+    },
+  } as never, () => null)
+}
+
+/** The account launcher entry, declaring the menu-item slot (core patch). */
+function declareLauncherSlot(slots: SlotRegistry): () => void {
+  return slots.register({
+    name: 'settings.launcher',
+    children: { 'settings.launcher.menu.item': { kind: 'list', scope: 'root' } },
+  } as never, () => null)
+}
+
+describe('agentia-dsh apply', () => {
+  it('keeps the host Loader entry inert', () => {
+    expect(hostApply).not.toThrow()
+  })
+
+  it('declares the services it uses', () => {
+    expect(inject).toEqual(['slots', 'locale'])
+  })
+
+  it('registers the Agentia section into the settings section slot', async () => {
+    const { ctx, slots } = await bench()
+    declareSectionSlot(slots)
+
+    await ctx.plugin({ inject: [...inject], apply }).await()
+
+    const section = slots.entries('settings.section')[0]!
+    expect(section.options).toMatchObject({ id: 'agentia', order: 90 })
+    // The nav label is a locale-following thunk; owners resolve it at read time.
+    expect(resolveSlotLabel(section.options.label)).toBe('Agentia')
+  })
+
+  it('applies cleanly when the launcher slot is never declared', async () => {
+    const { ctx, slots } = await bench()
+    declareSectionSlot(slots)
+
+    // A core without the patch never declares settings.launcher.menu.item; the
+    // apply must not throw and the section still registers.
+    await ctx.plugin({ inject: [...inject], apply }).await()
+    expect(slots.entries('settings.section')).toHaveLength(1)
+  })
+
+  it('registers the launcher row when the core declares the slot after apply', async () => {
+    const { ctx, slots } = await bench()
+    declareSectionSlot(slots)
+
+    await ctx.plugin({ inject: [...inject], apply }).await()
+    expect(() => slots.entries('settings.launcher.menu.item')).not.toThrow()
+
+    declareLauncherSlot(slots)
+    const row = slots.entries('settings.launcher.menu.item')[0]!
+    expect(row.options).toMatchObject({ id: 'agentia', order: 20 })
+    expect(resolveSlotLabel(row.options.label)).toBe('Agentia sharing')
+  })
+
+  it('follows the active locale for both the nav and the row label', async () => {
+    const { ctx, slots, locale } = await bench()
+    declareSectionSlot(slots)
+    declareLauncherSlot(slots)
+
+    await ctx.plugin({ inject: [...inject], apply }).await()
+
+    // French is offered by the plugin itself (the built-in catalog is zh/en).
+    locale.addLanguage({ id: 'fr', label: 'Français', fallback: 'en' })
+    locale.setLocale('fr')
+    expect(resolveSlotLabel(slots.entries('settings.section')[0]!.options.label)).toBe('Agentia')
+    expect(resolveSlotLabel(slots.entries('settings.launcher.menu.item')[0]!.options.label)).toBe('Partage Agentia')
+
+    locale.setLocale('en')
+    expect(resolveSlotLabel(slots.entries('settings.launcher.menu.item')[0]!.options.label)).toBe('Agentia sharing')
+  })
+})

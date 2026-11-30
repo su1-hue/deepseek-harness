@@ -1,0 +1,24 @@
+# agentiaDSH overlay — ajoute le plugin agentia (moitié hôte + moitié client)
+# à la composition standard de DSH, sans modifier aucun fichier de DSH.
+#
+# Activation :
+#   pnpm dsh web --patch packages/host/agentia-dsh/agentia.overlay.yml
+#
+# Le plugin se dégrade gracieusement sans le patch core (le slot
+# settings.launcher.menu.item n'est pas déclaré → la ligne du launcher
+# n'apparaît pas, la section Réglages reste fonctionnelle via inject).
+#
+# Les deux moitiés sont des paquets workspace de ce dépôt :
+#   - @agentia/dsh-agentia-host    : moteur de politique + routes /api/agentia/*
+#   - @agentia/dsh-agentia-client  : section Réglages + ligne du menu launcher
+
+- insert:
+    # Moitié hôte : politique de partage, journal et file de consentement,
+    # exposés sur le web server de DSH (127.0.0.1 uniquement).
+    - id: agentia-dsh
+      name: '@agentia/dsh-agentia-host'
+
+    # Moitié client : section « Agentia » des Réglages et ligne du menu
+    # launcher (coin inférieur droit, à côté de l'entrée Réglages).
+    - id: agentia-dsh-client
+      name: '@agentia/dsh-agentia-client'

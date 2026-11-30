@@ -1,0 +1,40 @@
+{
+  "name": "@agentia/dsh-agentia-host",
+  "version": "0.1.0",
+  "description": "agentiaDSH host service: share-policy engine, JSONL audit log, and /api/agentia/* routes for DSH.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./policy": "./src/policy.ts",
+    "./log": "./src/log.ts",
+    "./paths": "./src/paths.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "gateway",
+    "scripts",
+    "agentia.overlay.yml",
+    "README.md"
+  ],
+  "scripts": {
+    "test:version": "node scripts/check-dsh-version.mjs"
+  },
+  "dshVersions": {
+    "min": "0.2.1-rc.3",
+    "tested": [
+      "0.2.1-rc.3"
+    ]
+  },
+  "dependencies": {
+    "zod": "4.4.3"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "workspace:~",
+    "@deepseek-ai/dsh-host-webserver": "workspace:~"
+  }
+}
