@@ -22,16 +22,16 @@ describe('defaultApps', () => {
       APP_CATALOG.map(c => c.id).sort(),
     )
     expect(apps.gmail).toEqual({ id: 'gmail', status: 'connected', source: 'harness', level: 1 })
-    expect(apps.drive.level).toBe(1)
-    expect(apps.chat.level).toBe(0)
-    expect(apps['apps-script'].level).toBe(0)
+    expect(apps.drive!.level).toBe(1)
+    expect(apps.chat!.level).toBe(0)
+    expect(apps['apps-script']!.level).toBe(0)
     expect(apps.salesforce).toEqual({ id: 'salesforce', status: 'off', source: 'oauth', level: 0 })
   })
 
   it('returns a fresh object on every call', () => {
     const a = defaultApps()
-    a.gmail.level = 3
-    expect(defaultApps().gmail.level).toBe(1)
+    a.gmail!.level = 3
+    expect(defaultApps().gmail!.level).toBe(1)
   })
 })
 
@@ -80,8 +80,8 @@ describe('mergeApps', () => {
       gmail: { status: 'connected', source: 'harness', level: 3 },
       hubspot: { name: 'Hubspot', status: 'off', source: 'oauth', level: 0 },
     })
-    expect(apps.gmail.level).toBe(3)
-    expect(apps.gmail.source).toBe('harness')
+    expect(apps.gmail!.level).toBe(3)
+    expect(apps.gmail!.source).toBe('harness')
     expect(apps.hubspot).toEqual({ id: 'hubspot', name: 'Hubspot', status: 'off', source: 'oauth', level: 0 })
     expect(apps.drive).toEqual({ id: 'drive', status: 'connected', source: 'harness', level: 1 })
   })
@@ -93,14 +93,14 @@ describe('mergeApps', () => {
       sheets: 'nope',
     })
     expect(apps.drive).toEqual({ id: 'drive', status: 'connected', source: 'harness', level: 1 })
-    expect(apps.docs.level).toBe(0)
+    expect(apps.docs!.level).toBe(0)
     expect(apps.sheets).toEqual({ id: 'sheets', status: 'connected', source: 'harness', level: 0 })
   })
 
   it('lets a stored name win, and keeps the catalog source for a known id', () => {
     const apps = mergeApps({ gmail: { name: 'Mail', status: 'connected', source: 'oauth', level: 0 } })
-    expect(apps.gmail.name).toBe('Mail')
-    expect(apps.gmail.source).toBe('harness')
-    expect(apps.gmail.level).toBe(0)
+    expect(apps.gmail!.name).toBe('Mail')
+    expect(apps.gmail!.source).toBe('harness')
+    expect(apps.gmail!.level).toBe(0)
   })
 })

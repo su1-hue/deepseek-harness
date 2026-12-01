@@ -78,7 +78,7 @@ describe('policyFromRaw — v1→v2 migration and normalization', () => {
     expect(p.maxPermission).toBe('edit')
     expect(p.deniedRecipients).toEqual(['a'])
     expect(p.allowedRecipients).toBeNull()
-    expect(p.apps.gmail.level).toBe(3)
+    expect(p.apps.gmail!.level).toBe(3)
     expect(p.apps.drive).toEqual({ id: 'drive', status: 'connected', source: 'harness', level: 1 })
   })
 

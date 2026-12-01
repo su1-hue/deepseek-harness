@@ -144,9 +144,10 @@ export function mergeApps(stored: unknown): Record<string, AppState> {
     if (!isAppLevel(r.level)) continue
     const source: AppSource = r.source === 'oauth' ? 'oauth' : 'harness'
     const base = apps[id]
+    const name = typeof r.name === 'string' && r.name.length > 0 ? r.name : base?.name
     apps[id] = {
       id,
-      name: typeof r.name === 'string' && r.name.length > 0 ? r.name : base?.name,
+      ...(name !== undefined ? { name } : {}),
       status: r.status,
       source: base?.source ?? source,
       level: r.level,

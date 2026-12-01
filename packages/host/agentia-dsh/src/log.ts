@@ -36,7 +36,7 @@ export interface AuditEvent {
  */
 export async function appendEvent(
   logFile: string,
-  event: Omit<AuditEvent, 'ts'>,
+  event: Omit<AuditEvent, 'ts'> & { event: AuditEventName },
   now: () => string = () => new Date().toISOString(),
 ): Promise<AuditEvent> {
   const stamped: AuditEvent = { ts: now(), ...event }

@@ -61,6 +61,7 @@ function sectionOperations(account: AccountSnapshot, pages: PlatformPages): Acco
     hooks: {
       account: { getSnapshot: () => account, subscribe: () => () => {} },
       theme: { getSnapshot: () => theme, subscribe: () => () => {} },
+      menuItems: { getSnapshot: () => [], subscribe: () => () => {} },
     },
     openPlatformPage: pages.open,
     refreshAccount: async () => {},

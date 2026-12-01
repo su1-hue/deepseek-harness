@@ -151,7 +151,7 @@ describe('createAgentiaHandlers', () => {
     const events = (await readFile(join(home, 'shares.jsonl'), 'utf8'))
       .trim().split('\n').map(line => (JSON.parse(line) as { event: string; actor?: string }).event)
     expect(events).toEqual(['share-requested', 'share-decided', 'share-granted'])
-    const decided = JSON.parse((await readFile(join(home, 'shares.jsonl'), 'utf8')).trim().split('\n')[1]) as { actor: string }
+    const decided = JSON.parse((await readFile(join(home, 'shares.jsonl'), 'utf8')).trim().split('\n')[1]!) as { actor: string }
     expect(decided.actor).toBe('su1@vr2.in')
   })
 
@@ -245,9 +245,9 @@ describe('createAgentiaHandlers', () => {
     const handlers = createAgentiaHandlers({ home })
     const out = mockRes()
     await handlers.apps(mockReq('GET'), out.res)
-    const { apps } = out.body() as { apps: Record<string, { level: number }> }
-    expect(apps.gmail.level).toBe(1)
-    expect(apps.salesforce.status).toBe('off')
+    const { apps } = out.body() as { apps: Record<string, { level: number; status: string }> }
+    expect(apps.gmail!.level).toBe(1)
+    expect(apps.salesforce!.status).toBe('off')
   })
 
   it('sets a connected app level, persists it, and audits it', async () => {
@@ -256,10 +256,10 @@ describe('createAgentiaHandlers', () => {
     await handlers.setAppLevel(mockReq('POST', { id: 'gmail', level: 3 }, { 'x-agentia-actor': 'su1@vr2.in' }), out.res)
     expect(out.status).toBe(200)
     const { apps } = out.body() as { apps: Record<string, { level: number }> }
-    expect(apps.gmail.level).toBe(3)
+    expect(apps.gmail!.level).toBe(3)
 
     const persisted = JSON.parse(await readFile(join(home, 'policy.json'), 'utf8')) as { apps: Record<string, { level: number }> }
-    expect(persisted.apps.gmail.level).toBe(3)
+    expect(persisted.apps.gmail!.level).toBe(3)
     const events = (await readFile(join(home, 'shares.jsonl'), 'utf8'))
       .trim().split('\n').map(line => JSON.parse(line) as { event: string; appId?: string; actor?: string })
     expect(events.at(-1)).toMatchObject({ event: 'app-level-changed', appId: 'gmail', actor: 'su1@vr2.in' })
@@ -310,10 +310,10 @@ describe('createAgentiaHandlers', () => {
     await handlers.connectApp(mockReq('POST', { id: 'salesforce' }, { 'x-agentia-actor': 'su1@vr2.in' }), out.res)
     expect(out.status).toBe(200)
     const { apps } = out.body() as { apps: Record<string, { status: string }> }
-    expect(apps.salesforce.status).toBe('connecting')
+    expect(apps.salesforce!.status).toBe('connecting')
 
     const persisted = JSON.parse(await readFile(join(home, 'policy.json'), 'utf8')) as { apps: Record<string, { status: string }> }
-    expect(persisted.apps.salesforce.status).toBe('connecting')
+    expect(persisted.apps.salesforce!.status).toBe('connecting')
 
     const again = mockRes()
     await handlers.connectApp(mockReq('POST', { id: 'salesforce' }), again.res)
@@ -453,7 +453,7 @@ describe('apply', () => {
     const registered: { path: string }[] = []
     const effects: (() => unknown)[] = []
     const ctx = {
-      effect(setup: () => unknown, _label: string): void {
+      effect(setup: () => (() => unknown), _label: string): void {
         // Cordis runs the setup synchronously when the fiber starts; the
         // returned disposer is what the effect hands back.
         effects.push(setup())
