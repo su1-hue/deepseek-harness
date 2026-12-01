@@ -98,4 +98,16 @@ describe('agentia-dsh apply', () => {
     locale.setLocale('en')
     expect(resolveSlotLabel(slots.entries('settings.launcher.menu.item')[0]!.options.label)).toBe('Agentia sharing')
   })
+
+  it('releases the dictionaries when the plugin is disposed', async () => {
+    const { ctx, slots, locale } = await bench()
+    declareSectionSlot(slots)
+
+    const fiber = await ctx.plugin({ inject: [...inject], apply }).await()
+    expect(resolveSlotLabel(slots.entries('settings.section')[0]!.options.label)).toBe('Agentia')
+
+    await fiber.dispose()
+    // The effect cleanup unregisters both dictionaries; t falls back to the key.
+    expect(locale.bind('agentia')('nav')).toBe('nav')
+  })
 })

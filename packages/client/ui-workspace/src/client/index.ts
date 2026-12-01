@@ -42,6 +42,7 @@ import {
   type SessionArchiveConfirmInjected, type SessionArchiveConfirmRequest,
   type RenameSessionInjected, type RowToast, type RowToastInjected, type RowToastState, type SessionRenameDialogInjected,
   type SessionIdInjected, type WorkspaceBrowserInjected, type WorkspacePickerInjected,
+  type ShareSessionInjected, type ShareSessionDialogInjected, type SessionShareTarget, type ShareGrant, type ShareUser,
 } from './contract/slots.ts'
 import { createWorkspaceShortcutControls, installWorkspaceShortcuts } from './shortcuts.ts'
 import { UiWorkspaceService } from './navigation.ts'
@@ -53,6 +54,8 @@ import { ForkSessionMenuItem } from './session-actions/ForkSession.tsx'
 import { PinSessionMenuItem, PinSessionRowButton } from './session-actions/PinSession.tsx'
 import { RenameSessionMenuItem, SessionRenameDialog } from './session-actions/RenameSession.tsx'
 import { RowActionToast } from './session-actions/RowActionToast.tsx'
+import { ShareSessionDialog, ShareSessionMenuItem } from './session-actions/ShareSession.tsx'
+import { SessionPresenceWidget } from './session-presence.tsx'
 import { registerToasts } from './toast/register.ts'
 import { SessionIdMenuItem } from './session-actions/SessionId.tsx'
 import { WorkspacePicker } from './WorkspacePicker.tsx'
@@ -62,7 +65,7 @@ export type { StartSessionOptions, UiWorkspace } from './navigation.ts'
 export type {
   DirectoryFlowOwnerProps, DirectoryFlowSlotName, DirectoryPickingHooks, DirectoryPickingInjected,
   MenuOpenState, RowToast, SessionRenameTarget, SessionRowOwnerProps, UseMenuOpenState, WorkspaceBrowserInjected,
-  SessionRowScheduleOwnerProps,
+  SessionRowScheduleOwnerProps, SessionShareTarget, ShareGrant, ShareUser,
   WorkspaceBrowserProps,
   WorkspacePickerInjected, WorkspacePickerProps,
 } from './contract/slots.ts'
@@ -178,6 +181,80 @@ export function apply(ctx: Context): void {
       reference => reference.binding.session.rename(title),
     )
     if (!result.ok) throw new Error(result.error.message)
+  }
+  // Session sharing is an SSO-gateway feature: these are plain fetches the
+  // gateway verifies server-side (it is the security boundary; the per-user
+  // instance never sees another user's grants). Absent when this build is not
+  // served behind the gateway, in which case the share menu row hides itself.
+  const ssoPresent = typeof window !== 'undefined'
+    ? (window as Window & { __DSH_SSO__?: { sub?: string } }).__DSH_SSO__ !== undefined
+    : false
+  const shareJson = async <T>(path: string, init?: RequestInit): Promise<T> => {
+    const res = await fetch(path, { credentials: 'same-origin', ...init })
+    if (!res.ok) {
+      let message = res.status === 403 ? 'access denied' : `request failed (${res.status})`
+      try {
+        const body = await res.json() as { error?: unknown }
+        if (typeof body.error === 'string' && body.error !== '') message = body.error
+      } catch { /* keep the status message */ }
+      throw new Error(message)
+    }
+    return (await res.json()) as T
+  }
+  const listShareUsers: ShareSessionDialogInjected['listShareUsers'] = async () => {
+    const body = await shareJson<{ users: ShareUser[] }>('/api/users')
+    return body.users
+  }
+  const listSessionShares: ShareSessionDialogInjected['listSessionShares'] = async (sessionId) => {
+    const body = await shareJson<{ shares: ShareGrant[] }>(`/api/sessions/${sessionId}/shares`)
+    return body.shares
+  }
+  const shareSession: ShareSessionDialogInjected['shareSession'] = async (sessionId, userSub, permission) => {
+    await shareJson(`/api/sessions/${sessionId}/share`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user: userSub, permission }),
+    })
+  }
+  const unshareSession: ShareSessionDialogInjected['unshareSession'] = async (sessionId, userSub) => {
+    await shareJson(`/api/sessions/${sessionId}/share/${encodeURIComponent(userSub)}`, { method: 'DELETE' })
+  }
+  const shareRequest = createSnapshotStore<SessionShareTarget | null>(null)
+  const requestShareSession: ShareSessionInjected['requestShareSession'] = (sessionId, displayTitle) => {
+    shareRequest.set({ sessionId, displayTitle })
+  }
+  const shareInjected = (): ShareSessionInjected => ({ requestShareSession })
+  const shareDialogInjected = (): ShareSessionDialogInjected => ({
+    hooks: { shareRequest },
+    settleShareSession: () => { shareRequest.set(null) },
+    listShareUsers,
+    listSessionShares,
+    shareSession,
+    unshareSession,
+  })
+  // The gateway's presence SSE doubles as the share-lifecycle channel: a
+  // grant/revocation arrives as a `shared-added` / `shared-removed` event.
+  // Re-list the Sessions so the "Shared with me" group tracks it, and clear
+  // the selection when the revoked Session is the one on screen.
+  if (ssoPresent) {
+    const source = new EventSource('/api/presence')
+    source.onmessage = (message) => {
+      let event: { type?: string; sessionId?: string; owner?: { name?: string } | string }
+      try {
+        event = JSON.parse(message.data)
+      } catch {
+        return
+      }
+      if (event.type === 'shared-added' && typeof event.sessionId === 'string') {
+        void sessions.refresh().catch(() => undefined)
+        // The gateway names the owner as a `{sub,name,email}` record.
+        notify({ kind: 'sharedWithMe', owner: typeof event.owner === 'string' ? event.owner : (event.owner?.name ?? '') })
+      } else if (event.type === 'shared-removed' && typeof event.sessionId === 'string') {
+        uiWorkspace.dismissRevokedSession(event.sessionId as SessionId)
+        void sessions.refresh().catch(() => undefined)
+        notify({ kind: 'shareRevoked' })
+      }
+    }
   }
   const pinInjected = (): PinSessionInjected => ({
     hooks: { pinned: pinnedSet, archived: archivedSet },
@@ -318,6 +395,7 @@ export function apply(ctx: Context): void {
     yield ctx.slots.register({ name: 'sidebar.workspaces.session.menu.item', id: 'pin', order: 100, locale: NS, inject: pinInjected }, PinSessionMenuItem)
     yield ctx.slots.register({ name: 'sidebar.workspaces.session.menu.item', id: 'rename', order: 200, locale: NS, inject: renameInjected }, RenameSessionMenuItem)
     yield ctx.slots.register({ name: 'sidebar.workspaces.session.menu.item', id: 'fork', order: 300, locale: NS, inject: forkInjected }, ForkSessionMenuItem)
+    yield ctx.slots.register({ name: 'sidebar.workspaces.session.menu.item', id: 'share', order: 350, locale: NS, inject: shareInjected }, ShareSessionMenuItem)
     yield ctx.slots.register({ name: 'sidebar.workspaces.session.menu.item', id: 'archive', order: 400, locale: NS, inject: archiveInjected }, ArchiveSessionMenuItem)
     yield ctx.slots.register({ name: 'sidebar.workspaces.session.menu.item', id: 'session-id', order: 450, locale: NS, inject: sessionIdInjected }, SessionIdMenuItem)
   })
@@ -325,6 +403,14 @@ export function apply(ctx: Context): void {
     yield ctx.slots.register({ name: 'sidebar.workspaces.session.row.action', id: 'archive', order: 100, locale: NS, inject: archiveInjected }, ArchiveSessionRowButton)
     yield ctx.slots.register({ name: 'sidebar.workspaces.session.row.action', id: 'pin', order: 200, locale: NS, inject: pinInjected }, PinSessionRowButton)
   })
+  // Shared-Session presence: the peers following the open Session (avatars)
+  // and the live typing line, fed by the gateway's /api/presence channel. The
+  // widget renders nothing outside the SSO gateway, so the registration is
+  // unconditional; order -20 sits left of open-in-app (-10) and schedule (-5).
+  ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register(
+    { name: 'conversation.session.header.utilities', id: 'session-presence', order: -20, locale: NS },
+    SessionPresenceWidget,
+  ))
   // The surfaces the actions raise live in the frame-wide layer: they must
   // outlive the row menu the action sat in.
   ctx.slots.inject('shell.overlay', function* () {
@@ -334,6 +420,9 @@ export function apply(ctx: Context): void {
     yield ctx.slots.register({
       name: 'shell.overlay', id: 'workspace.session-archive', locale: NS, inject: archiveConfirmInjected,
     }, SessionArchiveConfirmDialog)
+    yield ctx.slots.register({
+      name: 'shell.overlay', id: 'workspace.session-share', locale: NS, inject: shareDialogInjected,
+    }, ShareSessionDialog)
     yield ctx.slots.register({
       name: 'shell.overlay', id: 'workspace.row-toast', inject: rowToastInjected,
       children: { 'workspace.toast': { kind: 'keyed', scope: 'root' } },

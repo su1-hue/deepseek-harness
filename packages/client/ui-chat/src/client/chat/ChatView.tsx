@@ -17,6 +17,7 @@ import { TurnNavigator } from './TurnNavigator.tsx'
 import { mergeTurnRailItems } from './turn-rail-items.ts'
 import { useTextInteraction } from './text-interaction.ts'
 import { useChatScroll } from './use-chat-scroll.ts'
+import { clearSessionSenders, publishSessionSenders, type SessionSenderInfo } from './session-senders.ts'
 import { fileMediaUrl, resolveWorkspacePath, sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import css from './ChatView.module.css'
 
@@ -162,6 +163,56 @@ export function ChatView({
       submission.placement !== 'queued' && !observed.rpcIds.has(submission.requestId)
     )), observed.lastInputTurn] as const
   }, [pendingSubmissions, order, nodeStore])
+  // Shared-session sender names: durable user rows carry the prompt's requestId
+  // as source.rpcId, and the SSO gateway maps that id to the author, so the map
+  // resolves each transcript row to its sender. The durable user-input count
+  // grows when a peer's admitted prompt lands, which re-fetches the names for
+  // new arrivals without a manual reload.
+  const ssoContext = typeof window !== 'undefined'
+    ? (window as Window & { __DSH_SSO__?: { username?: string } }).__DSH_SSO__
+    : undefined
+  const sendersSessionId = ssoContext !== undefined ? sessionId : null
+  const durableUserInputCount = useMemo(
+    () => observedInputs(order, nodeStore).rpcIds.size,
+    [order, nodeStore],
+  )
+  const sendersSessionRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (sendersSessionRef.current !== sendersSessionId) {
+      sendersSessionRef.current = sendersSessionId
+      clearSessionSenders()
+    }
+    if (sendersSessionId === null) return
+    let active = true
+    const load = async (): Promise<void> => {
+      try {
+        const response = await fetch(
+          `/api/sessions/${encodeURIComponent(sendersSessionId)}/senders`,
+          { credentials: 'same-origin' },
+        )
+        if (!response.ok) return
+        const body = (await response.json()) as {
+          senders?: Record<string, { name?: string; email?: string }>
+        }
+        if (!active) return
+        // The viewer's own rows stay unlabeled; the gateway records every
+        // proxied prompt, including the owner's.
+        const selfName = typeof ssoContext?.username === 'string' ? ssoContext.username : undefined
+        const byRpcId = new Map<string, SessionSenderInfo>()
+        for (const [rpcId, info] of Object.entries(body.senders ?? {})) {
+          const name = typeof info?.name === 'string' ? info.name : ''
+          if (name === '' || name === selfName) continue
+          byRpcId.set(rpcId, { name, email: typeof info.email === 'string' ? info.email : '' })
+        }
+        publishSessionSenders(sendersSessionId, byRpcId)
+      } catch {
+        // Outside the gateway (or a transient network failure) rows simply
+        // render without sender labels.
+      }
+    }
+    void load()
+    return () => { active = false }
+  }, [sendersSessionId, durableUserInputCount, ssoContext])
   const pendingInputs = useMemo(() => {
     const local = new Map(visibleSubmissions.map(submission => [submission.requestId, submission]))
     // Admitted local identities outlive their bubbles until the Inbox claim watermark.

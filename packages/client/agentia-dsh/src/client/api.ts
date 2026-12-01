@@ -34,9 +34,29 @@ export interface AgentiaPendingRequest {
 export interface AgentiaEvent {
   /** ISO timestamp stamped by the host. */
   ts: string
-  /** Event kind: share-requested, share-decided, share-granted, policy-updated. */
+  /** Event kind: share-requested, share-decided, share-granted, policy-updated, app-level-changed, app-added, app-connect-started. */
   event: string
   [field: string]: unknown
+}
+
+/** Per-app access level (v2): 0 OFF · 1 READ · 2 DRAFT · 3 WRITE/SEND. */
+export type AgentiaAppLevel = 0 | 1 | 2 | 3
+
+/** Connection state of one app row. */
+export type AgentiaAppStatus = 'connected' | 'connecting' | 'off'
+
+/** One app row of the access panel (the concept's 4-position model). */
+export interface AgentiaApp {
+  /** Stable app id (catalog id or custom OAuth id). */
+  id: string
+  /** Display name override (custom apps). */
+  name?: string
+  /** Connection state driving whether the level toggle is live. */
+  status: AgentiaAppStatus
+  /** `'harness'` = built-in Workspace connector, `'oauth'` = external OAuth. */
+  source: 'harness' | 'oauth'
+  /** The current 4-position level. */
+  level: AgentiaAppLevel
 }
 
 /** The policy evaluated by both the TS engine and the Python gateway mirror. */
@@ -53,6 +73,8 @@ export interface AgentiaPolicy {
   deniedRecipients: string[]
   /** Case-insensitive PII patterns (regex or literal). */
   piiPatterns: string[]
+  /** Per-app access state (v2), keyed by app id. */
+  apps: Record<string, AgentiaApp>
 }
 
 /** Read one JSON document from the agentia API. */
@@ -94,4 +116,27 @@ export const agentiaApi = {
    */
   savePolicy: (policy: AgentiaPolicy) =>
     writeJson<{ ok: boolean }>('/api/agentia/policy', 'PUT', policy),
+
+  /** @returns the per-app access state (v2 levels). */
+  apps: () => getJson<{ apps: Record<string, AgentiaApp> }>('/api/agentia/apps'),
+  /**
+   * Set one connected app's access level.
+   * @param id - app id.
+   * @param level - the new level (0..3).
+   */
+  setAppLevel: (id: string, level: AgentiaAppLevel) =>
+    writeJson<{ ok: boolean; apps: Record<string, AgentiaApp> }>('/api/agentia/apps', 'POST', { id, level }),
+  /**
+   * Add one custom OAuth app to the catalog.
+   * @param id - stable app id (a-z, 0-9, dash).
+   * @param name - display name.
+   */
+  addApp: (id: string, name: string) =>
+    writeJson<{ ok: boolean; apps: Record<string, AgentiaApp> }>('/api/agentia/apps/add', 'POST', { id, name }),
+  /**
+   * Start the OAuth connection of one off app.
+   * @param id - app id.
+   */
+  connectApp: (id: string) =>
+    writeJson<{ ok: boolean; apps: Record<string, AgentiaApp> }>('/api/agentia/apps/connect', 'POST', { id }),
 }

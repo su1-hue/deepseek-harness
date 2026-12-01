@@ -1,11 +1,12 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
-import { apply, createAgentiaHandlers } from '../src/index.ts'
+import { apply, createAgentiaHandlers, readJsonBody } from '../src/index.ts'
 import { defaultPolicy } from '../src/policy.ts'
+import { agentiaHome } from '../src/paths.ts'
 
 let home: string
 
@@ -32,11 +33,11 @@ function mockRes(): { res: ServerResponse; status: number; body(): unknown } {
     get status() {
       return state.status
     },
-    body: () => JSON.parse(state.payload),
+    body: () => JSON.parse(state.payload) as unknown,
   }
 }
 
-function mockReq(method: string, body: unknown = undefined, headers: Record<string, string> = {}): IncomingMessage {
+function mockReq(method: string, body?: unknown, headers: Record<string, string> = {}): IncomingMessage {
   const payload = body === undefined ? undefined : Buffer.from(JSON.stringify(body))
   const req = {
     method,
@@ -185,7 +186,7 @@ describe('createAgentiaHandlers', () => {
 
   it('persists a valid policy update and logs it with the acting identity', async () => {
     const handlers = createAgentiaHandlers({ home })
-    const stored = { requireConsent: false, logAll: true, maxPermission: 'edit', allowedRecipients: null, deniedRecipients: [], piiPatterns: [] }
+    const stored = { ...defaultPolicy(), requireConsent: false, maxPermission: 'edit' }
     const out = mockRes()
     await handlers.policy(mockReq('PUT', stored, { 'x-agentia-actor': 'su1@vr2.in' }), out.res)
     expect(out.status).toBe(200)
@@ -225,10 +226,230 @@ describe('createAgentiaHandlers', () => {
     await handlers.request(req, out.res)
     expect(out.status).toBe(400)
   })
+
+  it('serves the default per-app state on GET apps', async () => {
+    const handlers = createAgentiaHandlers({ home })
+    const get = mockRes()
+    await handlers.apps(mockReq('GET'), get.res)
+    expect(get.status).toBe(200)
+    expect(get.body()).toEqual({ apps: defaultPolicy().apps })
+
+    const post = mockRes()
+    await handlers.apps(mockReq('POST', {}), post.res)
+    expect(post.status).toBe(405)
+  })
+
+  it('migrates a stored v1 policy to v2 on the apps route', async () => {
+    const v1 = { requireConsent: false, logAll: true, maxPermission: 'view', allowedRecipients: null, deniedRecipients: [], piiPatterns: [] }
+    await writeFile(join(home, 'policy.json'), JSON.stringify(v1))
+    const handlers = createAgentiaHandlers({ home })
+    const out = mockRes()
+    await handlers.apps(mockReq('GET'), out.res)
+    const { apps } = out.body() as { apps: Record<string, { level: number }> }
+    expect(apps.gmail.level).toBe(1)
+    expect(apps.salesforce.status).toBe('off')
+  })
+
+  it('sets a connected app level, persists it, and audits it', async () => {
+    const handlers = createAgentiaHandlers({ home })
+    const out = mockRes()
+    await handlers.setAppLevel(mockReq('POST', { id: 'gmail', level: 3 }, { 'x-agentia-actor': 'su1@vr2.in' }), out.res)
+    expect(out.status).toBe(200)
+    const { apps } = out.body() as { apps: Record<string, { level: number }> }
+    expect(apps.gmail.level).toBe(3)
+
+    const persisted = JSON.parse(await readFile(join(home, 'policy.json'), 'utf8')) as { apps: Record<string, { level: number }> }
+    expect(persisted.apps.gmail.level).toBe(3)
+    const events = (await readFile(join(home, 'shares.jsonl'), 'utf8'))
+      .trim().split('\n').map(line => JSON.parse(line) as { event: string; appId?: string; actor?: string })
+    expect(events.at(-1)).toMatchObject({ event: 'app-level-changed', appId: 'gmail', actor: 'su1@vr2.in' })
+  })
+
+  it('refuses a level change on an unknown or not-connected app', async () => {
+    const handlers = createAgentiaHandlers({ home })
+    const unknown = mockRes()
+    await handlers.setAppLevel(mockReq('POST', { id: 'nope', level: 1 }), unknown.res)
+    expect(unknown.status).toBe(400)
+
+    const off = mockRes()
+    await handlers.setAppLevel(mockReq('POST', { id: 'salesforce', level: 2 }), off.res)
+    expect(off.status).toBe(409)
+  })
+
+  it('rejects an invalid level body', async () => {
+    const handlers = createAgentiaHandlers({ home })
+    const out = mockRes()
+    await handlers.setAppLevel(mockReq('POST', { id: 'gmail', level: 9 }), out.res)
+    expect(out.status).toBe(400)
+  })
+
+  it('adds a custom OAuth app, then refuses a duplicate', async () => {
+    const handlers = createAgentiaHandlers({ home })
+    const out = mockRes()
+    await handlers.addApp(mockReq('POST', { id: 'hubspot', name: 'Hubspot' }, { 'x-agentia-actor': 'su1@vr2.in' }), out.res)
+    expect(out.status).toBe(200)
+    const { apps } = out.body() as { apps: Record<string, unknown> }
+    expect(apps.hubspot).toEqual({ id: 'hubspot', name: 'Hubspot', status: 'off', source: 'oauth', level: 0 })
+
+    const dup = mockRes()
+    await handlers.addApp(mockReq('POST', { id: 'hubspot', name: 'Hubspot' }), dup.res)
+    expect(dup.status).toBe(409)
+
+    const bad = mockRes()
+    await handlers.addApp(mockReq('POST', { id: 'UPPER Case', name: 'x' }), bad.res)
+    expect(bad.status).toBe(400)
+
+    const events = (await readFile(join(home, 'shares.jsonl'), 'utf8'))
+      .trim().split('\n').map(line => JSON.parse(line) as { event: string; appId?: string })
+    expect(events.at(-1)).toMatchObject({ event: 'app-added', appId: 'hubspot' })
+  })
+
+  it('starts a connection for an off app and audits it', async () => {
+    const handlers = createAgentiaHandlers({ home })
+    const out = mockRes()
+    await handlers.connectApp(mockReq('POST', { id: 'salesforce' }, { 'x-agentia-actor': 'su1@vr2.in' }), out.res)
+    expect(out.status).toBe(200)
+    const { apps } = out.body() as { apps: Record<string, { status: string }> }
+    expect(apps.salesforce.status).toBe('connecting')
+
+    const persisted = JSON.parse(await readFile(join(home, 'policy.json'), 'utf8')) as { apps: Record<string, { status: string }> }
+    expect(persisted.apps.salesforce.status).toBe('connecting')
+
+    const again = mockRes()
+    await handlers.connectApp(mockReq('POST', { id: 'salesforce' }), again.res)
+    expect(again.status).toBe(409)
+
+    const connected = mockRes()
+    await handlers.connectApp(mockReq('POST', { id: 'gmail' }), connected.res)
+    expect(connected.status).toBe(409)
+
+    const unknown = mockRes()
+    await handlers.connectApp(mockReq('POST', { id: 'nope' }), unknown.res)
+    expect(unknown.status).toBe(400)
+
+    const invalid = mockRes()
+    await handlers.connectApp(mockReq('POST', {}), invalid.res)
+    expect(invalid.status).toBe(400)
+
+    const events = (await readFile(join(home, 'shares.jsonl'), 'utf8'))
+      .trim().split('\n').map(line => JSON.parse(line) as { event: string; appId?: string; actor?: string })
+    expect(events.at(-1)).toMatchObject({ event: 'app-connect-started', appId: 'salesforce', actor: 'su1@vr2.in' })
+  })
+
+  it('rejects a share request submitted with a non-POST method', async () => {
+    const handlers = createAgentiaHandlers({ home })
+    const out = mockRes()
+    await handlers.request(mockReq('GET'), out.res)
+    expect(out.status).toBe(405)
+  })
+
+  it('keeps the first value of a repeated actor header', async () => {
+    const handlers = createAgentiaHandlers({ home })
+    const queued = mockRes()
+    await handlers.request(mockReq('POST', shareRequest()), queued.res)
+    expect(queued.status).toBe(200)
+
+    const headers = { 'x-agentia-actor': ['first@vr2.in', 'second@vr2.in'] } as unknown as Record<string, string>
+    const out = mockRes()
+    await handlers.decide(mockReq('POST', { requestId: 'req-1', decision: 'allow' }, headers), out.res)
+    expect(out.status).toBe(200)
+
+    const logRaw = await readFile(join(home, 'shares.jsonl'), 'utf8')
+    const events = logRaw.trim().split('\n').map(line => JSON.parse(line) as { event: string; actor?: string })
+    expect(events.find(e => e.event === 'share-decided')).toMatchObject({ actor: 'first@vr2.in' })
+  })
+
+  it('rejects non-POST methods on the consent and app routes', async () => {
+    const handlers = createAgentiaHandlers({ home })
+    for (const method of ['GET', 'PUT']) {
+      const decide = mockRes()
+      await handlers.decide(mockReq(method), decide.res)
+      expect(decide.status).toBe(405)
+
+      const level = mockRes()
+      await handlers.setAppLevel(mockReq(method), level.res)
+      expect(level.status).toBe(405)
+
+      const add = mockRes()
+      await handlers.addApp(mockReq(method), add.res)
+      expect(add.status).toBe(405)
+
+      const connect = mockRes()
+      await handlers.connectApp(mockReq(method), connect.res)
+      expect(connect.status).toBe(405)
+    }
+  })
+
+  it('rejects a non-GET apps listing', async () => {
+    const handlers = createAgentiaHandlers({ home })
+    const out = mockRes()
+    await handlers.apps(mockReq('POST'), out.res)
+    expect(out.status).toBe(405)
+  })
+
+  it('logs a null title when the target has none and skips logging when logAll is off', async () => {
+    const handlers = createAgentiaHandlers({ home })
+
+    const out = mockRes()
+    await handlers.request(mockReq('POST', shareRequest({ target: { type: 'file', id: 'f-1' } })), out.res)
+    expect(out.status).toBe(200)
+    let logRaw = await readFile(join(home, 'shares.jsonl'), 'utf8')
+    let events = logRaw
+      .trim()
+      .split('\n')
+      .map(line => JSON.parse(line) as { event: string; targetTitle?: string | null })
+    expect(events.find(e => e.event === 'share-requested')?.targetTitle).toBeNull()
+
+    const read = mockRes()
+    await handlers.policy(mockReq('GET'), read.res)
+    const { policy } = read.body() as { policy: { logAll: boolean } }
+    const updated = mockRes()
+    await handlers.policy(mockReq('PUT', { ...policy, logAll: false }), updated.res)
+    expect(updated.status).toBe(200)
+
+    const again = mockRes()
+    await handlers.request(mockReq('POST', shareRequest()), again.res)
+    expect(again.status).toBe(200)
+    logRaw = await readFile(join(home, 'shares.jsonl'), 'utf8')
+    events = logRaw.trim().split('\n').map(line => JSON.parse(line) as { event: string })
+    expect(events.filter(e => e.event === 'share-requested')).toHaveLength(1)
+  })
+})
+
+describe('readJsonBody', () => {
+  it('parses a JSON body', async () => {
+    await expect(readJsonBody(mockReq('POST', { a: 1 }))).resolves.toEqual({ a: 1 })
+  })
+
+  it('returns null for an empty body', async () => {
+    await expect(readJsonBody(mockReq('POST'))).resolves.toBeNull()
+  })
+
+  it('returns null for a body that is not JSON', async () => {
+    const req = {
+      method: 'POST',
+      headers: {},
+      [Symbol.asyncIterator]: async function* () {
+        yield Buffer.from('not json')
+      },
+    } as unknown as IncomingMessage
+    await expect(readJsonBody(req)).resolves.toBeNull()
+  })
+})
+
+describe('agentiaHome', () => {
+  it('falls back to ~/.dsh-agentia when AGENTIA_HOME is unset', () => {
+    delete process.env.AGENTIA_HOME
+    try {
+      expect(agentiaHome()).toBe(join(homedir(), '.dsh-agentia'))
+    } finally {
+      process.env.AGENTIA_HOME = home
+    }
+  })
 })
 
 describe('apply', () => {
-  it('registers the five routes as effects on the web server', async () => {
+  it('registers the eight routes as effects on the web server', async () => {
     const registered: { path: string }[] = []
     const effects: (() => unknown)[] = []
     const ctx = {
@@ -248,6 +469,9 @@ describe('apply', () => {
     try {
       apply(ctx)
       expect(registered.map(r => r.path).sort()).toEqual([
+        '/api/agentia/apps',
+        '/api/agentia/apps/add',
+        '/api/agentia/apps/connect',
         '/api/agentia/decide',
         '/api/agentia/log',
         '/api/agentia/pending',

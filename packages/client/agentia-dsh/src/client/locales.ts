@@ -74,6 +74,80 @@ export type AgentiaKey =
   | 'refresh'
   /** Data load failure note. */
   | 'loadError'
+  /** Access panel heading. */
+  | 'accessTitle'
+  /** Access panel subtitle. */
+  | 'accessSubtitle'
+  /** Per-person footer line. */
+  | 'accessPerPerson'
+  /** App name: Gmail. */
+  | 'appGmail'
+  /** App name: Drive. */
+  | 'appDrive'
+  /** App name: Docs. */
+  | 'appDocs'
+  /** App name: Sheets. */
+  | 'appSheets'
+  /** App name: Slides. */
+  | 'appSlides'
+  /** App name: Chat. */
+  | 'appChat'
+  /** App name: Keep (notes). */
+  | 'appKeep'
+  /** App name: Apps Script. */
+  | 'appAppsScript'
+  /** App name: Salesforce (OAuth pilot). */
+  | 'appSalesforce'
+  /** Source tag: built-in connector. */
+  | 'sourceHarness'
+  /** Source tag: external OAuth. */
+  | 'sourceOAuth'
+  /** Level 0 word. */
+  | 'levelOff'
+  /** Level 1 word. */
+  | 'levelRead'
+  /** Level 2 word. */
+  | 'levelDraft'
+  /** Level 3 word. */
+  | 'levelWrite'
+  /** Connecting strip label (the app name follows). */
+  | 'connecting'
+  /** "More apps" group title. */
+  | 'moreApps'
+  /** Connect button on an off app. */
+  | 'connect'
+  /** "+ Add app" toggle. */
+  | 'addApp'
+  /** Add-app form: id field label. */
+  | 'addAppId'
+  /** Add-app form: display name field label. */
+  | 'addAppName'
+  /** Add-app form submit button. */
+  | 'addAppSubmit'
+  /** Live summary prefix. */
+  | 'summaryNow'
+  /** Summary word: level 0. */
+  | 'summaryOff'
+  /** Summary word: level 1. */
+  | 'summaryRead'
+  /** Summary word: level 2. */
+  | 'summaryDraft'
+  /** Summary word: level 3. */
+  | 'summaryWrite'
+  /** Summary word: app not connected. */
+  | 'summaryNotConnected'
+  /** Summary word: app connecting. */
+  | 'summaryConnecting'
+  /** Notice after a level change. */
+  | 'levelSaved'
+  /** Notice after an app is added. */
+  | 'addedApp'
+  /** Notice after a connection starts. */
+  | 'connectStarted'
+  /** Notice when an app action fails. */
+  | 'appActionError'
+  /** Access panel empty state. */
+  | 'appsEmpty'
 
 /** English dictionary. */
 export const en: Record<AgentiaKey, string> = {
@@ -111,6 +185,43 @@ export const en: Record<AgentiaKey, string> = {
   saveError: 'The policy could not be saved.',
   refresh: 'Refresh',
   loadError: 'The agentia data could not be loaded from the gateway.',
+  accessTitle: 'Agentia access',
+  accessSubtitle: 'Shared skills · your memory · your levels',
+  accessPerPerson: 'Per person: levels are saved to your profile only — company skills stay shared, your memory and levels never leak.',
+  appGmail: 'Gmail',
+  appDrive: 'Drive',
+  appDocs: 'Docs',
+  appSheets: 'Sheets',
+  appSlides: 'Slides',
+  appChat: 'Chat',
+  appKeep: 'Keep',
+  appAppsScript: 'Apps Script',
+  appSalesforce: 'Salesforce',
+  sourceHarness: 'via harness',
+  sourceOAuth: 'OAuth',
+  levelOff: 'OFF',
+  levelRead: 'READ',
+  levelDraft: 'DRAFT',
+  levelWrite: 'WRITE/SEND',
+  connecting: 'Connecting to',
+  moreApps: 'More apps',
+  connect: 'Connect',
+  addApp: '+ Add app (OAuth…)',
+  addAppId: 'App id (a-z, 0-9, -)',
+  addAppName: 'Display name',
+  addAppSubmit: 'Add',
+  summaryNow: 'Now',
+  summaryOff: 'off',
+  summaryRead: 'read-only',
+  summaryDraft: 'drafts — you approve sends',
+  summaryWrite: 'full access',
+  summaryNotConnected: 'not connected',
+  summaryConnecting: 'connecting',
+  levelSaved: 'Level updated.',
+  addedApp: 'App added.',
+  connectStarted: 'Connection started.',
+  appActionError: 'The app change failed (unknown app or not connected).',
+  appsEmpty: 'No app is registered yet.',
 }
 
 /** French dictionary. */
@@ -149,4 +260,41 @@ export const fr: Record<AgentiaKey, string> = {
   saveError: 'La politique n’a pas pu être enregistrée.',
   refresh: 'Actualiser',
   loadError: 'Les données agentia n’ont pas pu être chargées depuis la passerelle.',
+  accessTitle: 'Accès Agentia',
+  accessSubtitle: 'Compétences partagées · votre mémoire · vos niveaux',
+  accessPerPerson: 'Par personne : les niveaux sont enregistrés uniquement dans votre profil — les compétences de l’entreprise restent partagées, votre mémoire et vos niveaux ne fuient jamais.',
+  appGmail: 'Gmail',
+  appDrive: 'Drive',
+  appDocs: 'Docs',
+  appSheets: 'Sheets',
+  appSlides: 'Slides',
+  appChat: 'Chat',
+  appKeep: 'Keep',
+  appAppsScript: 'Apps Script',
+  appSalesforce: 'Salesforce',
+  sourceHarness: 'via harness',
+  sourceOAuth: 'OAuth',
+  levelOff: 'OFF',
+  levelRead: 'LISEZ',
+  levelDraft: 'PROJET',
+  levelWrite: 'ÉCRIRE/ENVOYER',
+  connecting: 'Connexion à',
+  moreApps: 'Plus d’apps',
+  connect: 'Connecter',
+  addApp: '+ Ajouter une app (OAuth…)',
+  addAppId: 'Identifiant (a-z, 0-9, -)',
+  addAppName: 'Nom d’affichage',
+  addAppSubmit: 'Ajouter',
+  summaryNow: 'Maintenant',
+  summaryOff: 'off',
+  summaryRead: 'lecture seule',
+  summaryDraft: 'projets — vous approuvez les envois',
+  summaryWrite: 'accès complet',
+  summaryNotConnected: 'non connecté',
+  summaryConnecting: 'connexion en cours',
+  levelSaved: 'Niveau mis à jour.',
+  addedApp: 'App ajoutée.',
+  connectStarted: 'Connexion démarrée.',
+  appActionError: 'Le changement d’app a échoué (app inconnue ou non connectée).',
+  appsEmpty: 'Aucune app n’est enregistrée.',
 }

@@ -25,6 +25,7 @@ import type { StateDotState } from '@deepseek-ai/dsh-client-ui-primitives'
 import { abbreviateHomePath } from '@deepseek-ai/dsh-util-workspace-path'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { MenuOpenState, WorkspaceBrowserProps } from '../contract/slots.ts'
+import { SHARED_KEY } from '../tree.ts'
 import type { GroupNode, SearchResultNode, SessionNode } from '../tree.ts'
 import css from './Rows.module.css'
 
@@ -247,15 +248,22 @@ interface ProjectRowAccess {
  */
 export function ProjectRowItem(props: ProjectRowItemProps) {
   const workspaceId = props.group.workspaceId
-  return workspaceId === undefined
-    ? <UngroupedProjectRow {...props} />
-    : <WorkspaceProjectRow {...props} workspaceId={workspaceId} />
+  return props.group.key === SHARED_KEY
+    ? <SharedProjectRow {...props} />
+    : workspaceId === undefined
+      ? <UngroupedProjectRow {...props} />
+      : <WorkspaceProjectRow {...props} workspaceId={workspaceId} />
 }
 
 /** The ungrouped bucket's header: no Workspace resource, so starting a Session there asks the global resource. */
 function UngroupedProjectRow(props: ProjectRowItemProps) {
   const create = props.useRemoteAccess('session/create')
   return <ProjectRow {...props} access={{ create, rename: false, delete: false, reorder: false }} />
+}
+
+/** The shared-in group's header: Sessions belonging to another account expose no local actions. */
+function SharedProjectRow(props: ProjectRowItemProps) {
+  return <ProjectRow {...props} access={{ create: false, rename: false, delete: false, reorder: false }} />
 }
 
 /** A real Workspace's header: every action asks that Workspace's resource. */
@@ -275,8 +283,11 @@ function ProjectRow({
 }: ProjectRowItemProps & { access: ProjectRowAccess }) {
   const drag = access.reorder ? offeredDrag : undefined
   const row = group
-  // The ungrouped bucket has no workspace title: its label is dictionary copy.
-  const label = row.workspaceId === undefined ? t('group.ungrouped') : row.label
+  // The ungrouped bucket and the shared-in group have no workspace title:
+  // their labels are dictionary copy.
+  const label = row.key === SHARED_KEY
+    ? t('group.sharedWithMe')
+    : row.workspaceId === undefined ? t('group.ungrouped') : row.label
   const active = containsCurrentDescendant || (group.expanded && group.containsCurrent)
   const [menuOpen, setMenuOpen] = useState(false)
   const dragPreview = useRowDragPreview(css.dragPreview as string)
@@ -738,6 +749,11 @@ export function SessionNodeItem({
       >
         {title}
       </span>
+      {node.sharedOwner !== undefined && !row.blank && (
+        <span className={css.sharedBadge} title={t('row.sharedBy', { name: node.sharedOwner })}>
+          {t('row.sharedBy', { name: node.sharedOwner })}
+        </span>
+      )}
       {/* Blank rows have no first prompt, so neither trailing details nor
           actions for existing content are available. */}
       {!row.blank && (

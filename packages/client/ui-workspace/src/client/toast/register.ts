@@ -100,5 +100,17 @@ export function registerToasts(
         filterAction: archiveFilterAction,
       }),
     }, ArchiveToastEntry)
+    yield ctx.slots.register({
+      name: 'workspace.toast', key: 'shareRevoked', locale: 'workspace',
+      inject: (): ToastDisplayInjected<'shareRevoked'> => ({
+        display: (_notice, t) => ({ text: t('toast.shareRevoked'), tone: 'warning', holdMs: 6000 }),
+      }),
+    }, ToastEntry<PropsRuntime<'workspace.toast', 'shareRevoked'>>)
+    yield ctx.slots.register({
+      name: 'workspace.toast', key: 'sharedWithMe', locale: 'workspace',
+      inject: (): ToastDisplayInjected<'sharedWithMe'> => ({
+        display: (notice, t) => ({ text: t('toast.sharedWithMe', { name: notice.owner }), tone: 'success', holdMs: 6000 }),
+      }),
+    }, ToastEntry<PropsRuntime<'workspace.toast', 'sharedWithMe'>>)
   })
 }

@@ -16,6 +16,9 @@ export type AuditEventName =
   | 'share-decided'
   | 'share-granted'
   | 'policy-updated'
+  | 'app-level-changed'
+  | 'app-added'
+  | 'app-connect-started'
 
 /** One audit line. `ts` is ISO, `event` names it, the rest is free-form. */
 export interface AuditEvent {

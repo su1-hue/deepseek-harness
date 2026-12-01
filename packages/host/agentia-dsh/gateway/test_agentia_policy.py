@@ -126,6 +126,76 @@ class PolicyFileTests(unittest.TestCase):
         (self.home / "policy.json").write_text("not json")
         self.assertEqual(ap.load_policy(self.home), dict(ap.DEFAULT_POLICY))
 
+    def test_v1_file_migrates_to_v2_with_default_apps(self):
+        (self.home / "policy.json").write_text(json.dumps(
+            {"requireConsent": False, "logAll": True, "maxPermission": "edit",
+             "allowedRecipients": ["a@vr2.in"], "deniedRecipients": [], "piiPatterns": []}))
+        policy = ap.load_policy(self.home)
+        self.assertFalse(policy["requireConsent"])
+        self.assertEqual(policy["maxPermission"], "edit")
+        self.assertEqual(policy["apps"], ap.default_apps())
+        self.assertEqual(policy["apps"]["gmail"]["level"], 1)
+        self.assertEqual(policy["apps"]["salesforce"]["status"], "off")
+
+
+class AppAccessTests(unittest.TestCase):
+    """The v2 per-app level gate, shared table with tests/apps.spec.ts."""
+
+    def test_default_apps_catalog(self):
+        apps = ap.default_apps()
+        self.assertEqual(sorted(apps), sorted([
+            "gmail", "drive", "docs", "sheets", "slides", "chat", "keep",
+            "apps-script", "salesforce"]))
+        self.assertEqual(apps["gmail"], {"id": "gmail", "status": "connected",
+                                         "source": "harness", "level": 1})
+        self.assertEqual(apps["drive"]["level"], 1)
+        self.assertEqual(apps["chat"]["level"], 0)
+        self.assertEqual(apps["salesforce"]["status"], "off")
+        self.assertEqual(apps["salesforce"]["source"], "oauth")
+
+    def test_app_allows_matrix(self):
+        for level in ap.APP_LEVELS:
+            app = {"id": "x", "status": "connected", "source": "harness", "level": level}
+            self.assertEqual(
+                ap.app_capabilities(app),
+                {"read": level >= 1, "draft": level >= 2, "write": level >= 3},
+                f"level {level}")
+
+    def test_not_connected_allows_nothing(self):
+        for status in ("off", "connecting"):
+            app = {"id": "x", "status": status, "source": "harness", "level": 3}
+            self.assertFalse(ap.app_allows(app, "read"))
+            self.assertFalse(ap.app_capabilities(app)["write"])
+
+    def test_merge_apps_keeps_stored_state(self):
+        stored = {"gmail": {"status": "connected", "source": "harness", "level": 3},
+                  "hubspot": {"name": "Hubspot", "status": "off", "source": "oauth", "level": 0}}
+        apps = ap.merge_apps(stored)
+        self.assertEqual(apps["gmail"]["level"], 3)
+        self.assertEqual(apps["gmail"]["source"], "harness")
+        self.assertEqual(apps["hubspot"]["name"], "Hubspot")
+        self.assertEqual(apps["hubspot"]["source"], "oauth")
+        self.assertEqual(apps["drive"]["level"], 1)  # untouched catalog entry
+
+    def test_merge_apps_skips_malformed_entries(self):
+        stored = {"drive": {"status": "flying", "source": "harness", "level": 1},
+                  "docs": {"status": "connected", "source": "harness", "level": 9},
+                  "sheets": "nope"}
+        apps = ap.merge_apps(stored)
+        self.assertEqual(apps["drive"]["level"], 1)  # bad status: catalog default kept
+        self.assertEqual(apps["docs"]["level"], 0)  # bad level: catalog default kept
+        self.assertEqual(apps["sheets"], {"id": "sheets", "status": "connected",
+                                          "source": "harness", "level": 0})
+
+    def test_policy_from_raw_normalizes(self):
+        policy = ap.policy_from_raw({"requireConsent": "yes", "maxPermission": "edit",
+                                     "deniedRecipients": ["a", 42], "apps": None})
+        self.assertTrue(policy["requireConsent"])
+        self.assertEqual(policy["maxPermission"], "edit")
+        self.assertEqual(policy["deniedRecipients"], ["a"])
+        self.assertEqual(policy["apps"], ap.default_apps())
+        self.assertEqual(ap.policy_from_raw("junk"), ap.policy_from_raw(None))
+
 
 class RequestFlowTests(unittest.TestCase):
     def setUp(self):

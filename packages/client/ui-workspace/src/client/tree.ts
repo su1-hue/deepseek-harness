@@ -16,6 +16,22 @@ import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 
 /** Group key for Sessions outside every Workspace. */
 export const UNGROUPED_KEY = ''
+/** Group key for Sessions shared into this account by another user's SSO gateway. */
+export const SHARED_KEY = '__shared'
+
+/**
+ * Read the SSO gateway's out-of-band share stamp on a list item. The gateway
+ * merges shared sessions into the list and marks them with an owner name; the
+ * key is not part of the Host projection map, so it is read through a cast.
+ * @param summary - list item or projection source.
+ * @returns the owner's display name when the row is a shared-in Session, else undefined.
+ */
+export function sharedOwnerOf(summary: { projectionValues?: unknown } | undefined): string | undefined {
+  const values = summary?.projectionValues
+  if (values === null || typeof values !== 'object') return undefined
+  const owner = (values as { sharedOwner?: unknown }).sharedOwner
+  return typeof owner === 'string' && owner !== '' ? owner : undefined
+}
 
 /**
  * Resolve the Workspace browser group that owns one Session.
@@ -61,6 +77,8 @@ export interface SessionNode {
   updatedAt: number
   /** Session working directory; absent when the Host reports none or an empty path. */
   cwd?: string
+  /** Owner display name when the row is a shared-in Session; absent for own Sessions. */
+  sharedOwner?: string
 }
 
 /** Session order selected by the Workspace browser. */
@@ -113,6 +131,8 @@ export interface TreeView {
   expandedGroups: readonly string[]
   /** Browser-local order for Sessions without a backing Workspace account. */
   ungroupedOrder?: readonly string[]
+  /** Browser-local order for shared-in Sessions (recency fallback). */
+  sharedOrder?: readonly string[]
 }
 
 interface Group {
@@ -328,6 +348,7 @@ function groupByWorkspace(
   archived: ReadonlySet<SessionId>,
   archivedFilter: ArchivedFilter,
   ungroupedOrder: readonly string[] | undefined,
+  sharedOrder: readonly string[] | undefined,
 ): Group[] {
   const current = mainSessionId(list)
   const groups: Group[] = []
@@ -353,14 +374,27 @@ function groupByWorkspace(
     .map(id => list.byId[id])
     .filter((s): s is SessionSummary =>
       s !== undefined && !accounted.has(s.id) && sessionVisible(s, current, archived, archivedFilter))
-  if (stray.length > 0) {
+  const sharedStray = stray.filter(s => sharedOwnerOf(s) !== undefined)
+  const ownStray = stray.filter(s => sharedOwnerOf(s) === undefined)
+  // Shared-in Sessions trail as their own group, ahead of the owner's strays.
+  if (sharedStray.length > 0) {
+    groups.push(buildGroup(
+      SHARED_KEY,
+      undefined,
+      undefined,
+      undefined,
+      '',
+      orderedUngrouped(sharedStray, sharedOrder, list.byId),
+    ))
+  }
+  if (ownStray.length > 0) {
     groups.push(buildGroup(
       UNGROUPED_KEY,
       undefined,
       undefined,
       undefined,
       '',
-      orderedUngrouped(stray, ungroupedOrder, list.byId),
+      orderedUngrouped(ownStray, ungroupedOrder, list.byId),
     ))
   }
   return groups
@@ -394,6 +428,7 @@ function sessionNode(
 ): SessionNode {
   const status = statuses.get(s.id)
   const pendingInteraction = visiblePendingKind(status?.pendingInteraction?.kind)
+  const sharedOwner = sharedOwnerOf(s)
   return {
     id: s.id,
     title: sessionTitle(s),
@@ -406,6 +441,7 @@ function sessionNode(
     updatedAt: s.updatedAt,
     ...(s.cwd === undefined || s.cwd === '' ? {} : { cwd: s.cwd }),
     ...(pendingInteraction === undefined ? {} : { pendingInteraction }),
+    ...(sharedOwner === undefined ? {} : { sharedOwner }),
   }
 }
 
@@ -438,9 +474,13 @@ export function deriveGroups(
   const current = mainSessionId(list)
   const currentGroup = current === undefined
     ? undefined
-    : owningGroupKey(workspaces, current)
+    : (sharedOwnerOf(list.byId[current]) !== undefined
+      ? SHARED_KEY
+      : owningGroupKey(workspaces, current))
   const groups: GroupNode[] = []
-  for (const g of groupByWorkspace(list, workspaces, archived, rowState.archivedFilter, view.ungroupedOrder)) {
+  for (const g of groupByWorkspace(
+    list, workspaces, archived, rowState.archivedFilter, view.ungroupedOrder, view.sharedOrder,
+  )) {
     const expanded = expandedGroups.has(g.key)
     groups.push({
       key: g.key,
@@ -552,8 +592,11 @@ export function deriveSearchResults(
       if (!workspaceBySession.has(sessionId)) workspaceBySession.set(sessionId, workspace.title)
     }
   }
+  // A shared-in Session labels by its owner's name, then the Workspace, then the directory.
   const labelOf = (summary: SessionSummary): string =>
-    workspaceBySession.get(summary.id) ?? workspaceLabel(summary.cwd)
+    sharedOwnerOf(summary)
+      ?? workspaceBySession.get(summary.id)
+      ?? workspaceLabel(summary.cwd)
   const contentBySession = new Map<SessionId, SessionSearchResultItem>()
   for (const item of content.items) {
     if (!contentBySession.has(item.sessionId)) contentBySession.set(item.sessionId, item)

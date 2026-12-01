@@ -166,6 +166,53 @@ export const InputBar = memo(function InputBar({
   const workspaceTrigger = inert && !removed && onRequestWorkspace !== undefined
   const editorDisabled = removed || (locked && !workspaceTrigger)
   const editable = live && !locked && !machineBusy
+  // Shared-Session typing beacon (SSO-gateway builds only): the gateway's
+  // /api/sessions/{id}/typing flag is what a peer's header renders as
+  // "X is typing…". A 1s poll over the live draft keeps one beacon per
+  // (Session, editable) lifetime: the first keystroke waits a short debounce
+  // before it is announced, steady typing refreshes the gateway's ~6s TTL,
+  // and an emptied draft, submit, Session switch, or unmount ends it.
+  const ssoBeacon = typeof window !== 'undefined'
+    ? (window as Window & { __DSH_SSO__?: unknown }).__DSH_SSO__ !== undefined
+    : false
+  const draftRef = useRef(draft)
+  draftRef.current = draft
+  useEffect(() => {
+    if (!ssoBeacon || sessionId === undefined || !editable) return
+    const state = { sent: false, pending: false, lastPost: 0 }
+    const post = (active: boolean) => {
+      state.lastPost = Date.now()
+      state.sent = active
+      fetch(`/api/sessions/${encodeURIComponent(sessionId)}/typing`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ active }),
+      }).catch(() => undefined)
+    }
+    const tick = () => {
+      const typing = draftRef.current.trim() !== ''
+      if (typing) {
+        if (!state.sent && !state.pending) {
+          state.pending = true
+          window.setTimeout(() => {
+            state.pending = false
+            if (draftRef.current.trim() !== '' && !state.sent) post(true)
+          }, 1200)
+        } else if (state.sent && Date.now() - state.lastPost >= 4000) {
+          post(true)
+        }
+      } else if (state.sent) {
+        post(false)
+      }
+    }
+    const interval = window.setInterval(tick, 1000)
+    tick()
+    return () => {
+      window.clearInterval(interval)
+      if (state.sent) post(false)
+    }
+  }, [ssoBeacon, sessionId, editable])
   const steeringAvailable = subagent === null || subagent.address.mode === 'continuable'
   const canSteerQueue = !locked && !machineBusy && !commandMenuOpen && empty && running && steeringAvailable
     && input.queue.length > 0

@@ -11,6 +11,7 @@ import type { ModelRetryNode, TurnErrorNode, UserMessageNode } from '../contract
 import { CompactionItem } from './CompactionItem.tsx'
 import { ContextInjectionRow } from './ContextInjectionRow.tsx'
 import { MessageIconActions } from './MessageIconActions.tsx'
+import { useSessionSenderName } from './session-senders.ts'
 import css from './MessageItem.module.css'
 
 const EMPTY_TEXT_FACTS: Readonly<Partial<UserTextFacts>> = {}
@@ -41,6 +42,13 @@ function contentParts(content: readonly unknown[]): {
 
 function retrySeconds(milliseconds: number): number {
   return Math.max(1, Math.ceil(milliseconds / 1_000))
+}
+
+/** Durable user-rpc identity, when the row was admitted from a prompt RPC. */
+function userRpcIdOf(source: unknown): string | undefined {
+  if (typeof source !== 'object' || source === null) return undefined
+  const s = source as { kind?: unknown; rpcId?: unknown }
+  return s.kind === 'user' && typeof s.rpcId === 'string' ? s.rpcId : undefined
 }
 
 interface RetryCountdown {
@@ -164,6 +172,7 @@ function TurnMaxTokensItem({ t }: {
 function UserStyleBubble({
   content, loadImage, renderFactorySlot, actions, pending = false, echo = false, batchStart = false,
   referenceLabels, skillNames, previewAttachments, facts: inputFacts = EMPTY_TEXT_FACTS, interactive = false,
+  senderName,
 }: {
   content: readonly unknown[]
   renderFactorySlot: PropsRenderFactories['renderFactorySlot']
@@ -183,6 +192,8 @@ function UserStyleBubble({
   previewAttachments?: readonly UserContentAttachment[]
   /** Inputs used by text transforms, separate from row and rendering props. */
   facts?: Readonly<Partial<UserTextFacts>>
+  /** Shared-session author label above the bubble; undefined for own rows. */
+  senderName?: string
 } & Pick<ChatNodeOwnerProps, 'loadImage'> & Pick<UserContentInput, 'interactive'>): ReactNode {
   const parts = useMemo(() => contentParts(content), [content])
   const prepared = useMemo<UserContentData>(() => ({
@@ -203,6 +214,7 @@ function UserStyleBubble({
       data-submission-echo={echo || undefined}
       data-chat-steering-batch={batchStart ? 'start' : undefined}
     >
+      {senderName !== undefined && <div className={css.senderLabel}>{senderName}</div>}
       {renderFactorySlot('conversation.chat.user.content', {
         content: prepared,
         loadImage,
@@ -302,10 +314,12 @@ export const UserMessageNodeView = memo(function UserMessageNodeView({
   node, renderFactorySlot, loadImage, t,
 }: ChatNodeViewProps<'user' | 'steering'>) {
   const data = node.data
+  const senderName = useSessionSenderName(userRpcIdOf(data.source))
   return (
     <UserStyleBubble
       content={data.content}
       interactive
+      {...senderName === undefined ? {} : { senderName }}
       renderFactorySlot={renderFactorySlot}
       loadImage={loadImage}
       batchStart={node.kind === 'steering' && node.data.batchStart === true}

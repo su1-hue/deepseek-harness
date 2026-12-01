@@ -3,10 +3,13 @@
  * `gateway/agentia_policy.py` (the SSO gateway half). A share request from any
  * application is evaluated against the policy; the decision is allow, deny,
  * or pending (a human must validate in the agentiaDSH UI before the share
- * proceeds). Keep this file and the Python mirror in lockstep: the shared
- * test table lives in `tests/policy.spec.ts` and `gateway/test_agentia_policy.py`.
+ * proceeds). The policy also carries the per-app access levels (v2, see
+ * `apps.ts`): the user-facing toggle, enforced at the tool boundary. Keep
+ * this file and the Python mirror in lockstep: the shared test table lives in
+ * `tests/policy.spec.ts` and `gateway/test_agentia_policy.py`.
  * @module @agentia/dsh-agentia-host/policy
  */
+import { defaultApps, mergeApps, type AppState } from './apps.ts'
 
 /** The shared object a share request wants to expose. */
 export interface ShareTarget {
@@ -62,6 +65,8 @@ export interface Policy {
   deniedRecipients: string[]
   /** Regular expressions scanned in the title and payload summary. */
   piiPatterns: string[]
+  /** Per-app access levels (v2): app id to its state, per person. */
+  apps: Record<string, AppState>
 }
 
 /** The decision statuses a share request can receive. */
@@ -97,6 +102,32 @@ export function defaultPolicy(): Policy {
       'sk_test_',
       '6LdpuLQp',
     ],
+    apps: defaultApps(),
+  }
+}
+
+/**
+ * Normalize a raw stored policy (a v1 file has no `apps` field) into a full
+ * policy: every field falls back to the default when absent or malformed, and
+ * the per-app state is merged over the built-in catalog.
+ * @param raw - the parsed JSON of the stored policy (anything).
+ * @returns the normalized policy.
+ */
+export function policyFromRaw(raw: unknown): Policy {
+  const base = defaultPolicy()
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return base
+  const r = raw as Record<string, unknown>
+  const strings = (value: unknown): string[] | undefined =>
+    Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : undefined
+  const allowed = strings(r.allowedRecipients)
+  return {
+    requireConsent: typeof r.requireConsent === 'boolean' ? r.requireConsent : base.requireConsent,
+    logAll: typeof r.logAll === 'boolean' ? r.logAll : base.logAll,
+    maxPermission: r.maxPermission === 'edit' ? 'edit' : 'view',
+    allowedRecipients: allowed ?? (r.allowedRecipients === null ? null : base.allowedRecipients),
+    deniedRecipients: strings(r.deniedRecipients) ?? base.deniedRecipients,
+    piiPatterns: strings(r.piiPatterns) ?? base.piiPatterns,
+    apps: mergeApps(r.apps),
   }
 }
 

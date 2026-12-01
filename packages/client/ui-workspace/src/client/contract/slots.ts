@@ -323,6 +323,10 @@ export type RowToast =
    * a report can be searched by it — and any other failure's own message.
    */
   | { kind: 'createFailed'; message: string }
+  /** The owner revoked this Peer's access to a shared Session. */
+  | { kind: 'shareRevoked' }
+  /** A Session was just shared with this Peer; `owner` is the sharer's name. */
+  | { kind: 'sharedWithMe'; owner: string }
 
 /** The notice on display; `seq` keys remounts so a repeated notice restarts its hold. */
 export type RowToastState = RowToast & { seq: number }
@@ -419,6 +423,62 @@ export interface SessionIdInjected {
   copySessionId: (sessionId: SessionId) => Promise<void>
 }
 
+/** Share action share: the row only raises the request; the dialog entry answers it. */
+export interface ShareSessionInjected {
+  /** Ask for the share dialog for the row's Session. */
+  requestShareSession: (sessionId: SessionId, displayTitle: string) => void
+}
+
+/** One harness user the share dialog can grant access to (gateway /api/users). */
+export interface ShareUser {
+  /** Authentik subject — the share grant's identity. */
+  sub: string
+  /** Display name. */
+  name: string
+  /** Sign-in email. */
+  email: string
+  /** The user's harness instance is up right now. */
+  online: boolean
+}
+
+/** One active grant on the Session (gateway /api/sessions/{id}/shares). */
+export interface ShareGrant {
+  sub: string
+  name: string
+  email: string
+  permission: 'edit' | 'view'
+}
+
+/** A Session share the share action asked for; the dialog entry opens on it. */
+export interface SessionShareTarget {
+  /** Session to share. */
+  sessionId: SessionId
+  /** The row's display title, shown in the dialog header. */
+  displayTitle: string
+}
+
+/**
+ * Share dialog share: the pending request, its settlement, and the gateway
+ * share calls the dialog confirms with. The gateway is the security boundary;
+ * these callbacks are plain fetches it verifies server-side.
+ */
+export interface ShareSessionDialogInjected {
+  hooks: {
+    /** The share asked for, until the dialog consumes or cancels it. */
+    shareRequest: HostObservable<SessionShareTarget | null>
+  }
+  /** Consume or cancel the pending request. */
+  settleShareSession: () => void
+  /** List harness users (excluding the caller) available to share with. */
+  listShareUsers: () => Promise<ShareUser[]>
+  /** List the Session's active grants. */
+  listSessionShares: (sessionId: SessionId) => Promise<ShareGrant[]>
+  /** Grant a user access to the Session. */
+  shareSession: (sessionId: SessionId, userSub: string, permission: 'edit' | 'view') => Promise<void>
+  /** Revoke a user's access to the Session. */
+  unshareSession: (sessionId: SessionId, userSub: string) => Promise<void>
+}
+
 /** A Session rename the rename action asked for; the dialog entry opens on it. */
 export interface SessionRenameTarget {
   /** Session to rename. */
@@ -465,6 +525,13 @@ export type SessionRenameDialogProps =
   & PropsLocale<'workspace'>
   & Omit<SessionRenameDialogInjected, 'hooks'>
   & PropsHooks<SessionRenameDialogInjected['hooks']>
+
+/** Props of the share dialog entry in `shell.overlay`. */
+export type ShareSessionDialogProps =
+  PropsRuntime<'shell.overlay'>
+  & PropsLocale<'workspace'>
+  & Omit<ShareSessionDialogInjected, 'hooks'>
+  & PropsHooks<ShareSessionDialogInjected['hooks']>
 
 /** Props of the stop-and-archive dialog entry in `shell.overlay`. */
 export type SessionArchiveConfirmProps =

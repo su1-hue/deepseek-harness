@@ -11,6 +11,10 @@
  *   request; recorded in the audit log with the acting identity.
  * - `GET  /api/agentia/log` — the append-only JSONL audit log (last 200 lines).
  * - `GET/PUT /api/agentia/policy` — read / update the share policy.
+ * - `GET  /api/agentia/apps` — the per-app access state (v2 levels).
+ * - `POST /api/agentia/apps` — set one connected app's level (0..3).
+ * - `POST /api/agentia/apps/add` — add one OAuth app to the catalog.
+ * - `POST /api/agentia/apps/connect` — start connecting one off app.
  *
  * The routes are loopback-only in practice: the DSH web server binds the
  * machine, and public access goes through the SSO gateway, which is the
@@ -24,11 +28,21 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import z from 'zod'
 import { appendEvent, readEvents, readPending, removePending, writePending } from './log.ts'
+import type { AppState } from './apps.ts'
 import { agentiaHome, pathsOf } from './paths.ts'
-import { defaultPolicy, evaluatePolicy, type Decision, type Policy, type ShareRequest } from './policy.ts'
+import { defaultPolicy, evaluatePolicy, policyFromRaw, type Decision, type Policy, type ShareRequest } from './policy.ts'
 
 export const name = 'agentia-dsh'
 export const inject = ['webServer']
+
+/** The per-app state as the API sees it (zod-validated on write). */
+export const AppStateSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().optional(),
+  status: z.enum(['connected', 'connecting', 'off']),
+  source: z.enum(['harness', 'oauth']),
+  level: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
+})
 
 /** The policy as the API sees it (zod-validated on write). */
 export const PolicySchema = z.object({
@@ -38,6 +52,7 @@ export const PolicySchema = z.object({
   allowedRecipients: z.array(z.string()).nullable(),
   deniedRecipients: z.array(z.string()),
   piiPatterns: z.array(z.string()),
+  apps: z.record(z.string(), AppStateSchema),
 })
 
 /** One share request as the API sees it (zod-validated on submit). */
@@ -65,6 +80,23 @@ export const DecideSchema = z.object({
   requestId: z.string().min(1),
   decision: z.enum(['allow', 'deny']),
   actor: z.string().max(256).optional(),
+})
+
+/** A per-app level change as the API sees it. */
+export const SetAppLevelSchema = z.object({
+  id: z.string().min(1),
+  level: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
+})
+
+/** A new OAuth app as the API sees it. */
+export const AddAppSchema = z.object({
+  id: z.string().min(1).max(64).regex(/^[a-z0-9-]+$/),
+  name: z.string().min(1).max(64),
+})
+
+/** An app connection start as the API sees it. */
+export const ConnectAppSchema = z.object({
+  id: z.string().min(1),
 })
 
 /** A route handler on the DSH web server. */
@@ -99,10 +131,10 @@ export function sendJson(res: ServerResponse, status: number, body: unknown): vo
  * @param req - the incoming request.
  * @returns the parsed body, or null when the body is empty, too large, or not JSON.
  */
-export async function readJsonBody(req: IncomingMessage): Promise<unknown | null> {
+export async function readJsonBody(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = []
   let size = 0
-  for await (const chunk of req) {
+  for await (const chunk of req as AsyncIterable<Buffer>) {
     size += chunk.length
     if (size > BODY_LIMIT) return null
     chunks.push(chunk)
@@ -116,7 +148,7 @@ export async function readJsonBody(req: IncomingMessage): Promise<unknown | null
 }
 
 /**
- * Build the six route handlers for one home directory. Exported for tests;
+ * Build the eight route handlers for one home directory. Exported for tests;
  * `apply` wires the production instance onto the web server.
  * @param env - the home directory to use.
  * @returns the named handlers.
@@ -131,7 +163,8 @@ export function createAgentiaHandlers(env: AgentiaEnv) {
   const loadPolicy = async (): Promise<Policy> => {
     try {
       const raw = await (await import('node:fs/promises')).readFile(paths.policy, 'utf8')
-      return PolicySchema.parse(JSON.parse(raw)) as Policy
+      // policyFromRaw also migrates v1 files (no `apps` field) to the v2 shape.
+      return policyFromRaw(JSON.parse(raw))
     } catch {
       return defaultPolicy()
     }
@@ -262,11 +295,112 @@ export function createAgentiaHandlers(env: AgentiaEnv) {
       })
       sendJson(res, 200, { ok: true })
     },
+
+    /** `GET /api/agentia/apps` — the per-app access state (v2). */
+    apps: async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+      if (req.method !== 'GET') {
+        sendJson(res, 405, { error: 'method not allowed' })
+        return
+      }
+      sendJson(res, 200, { apps: (await loadPolicy()).apps })
+    },
+
+    /** `POST /api/agentia/apps` — set one connected app's access level. */
+    setAppLevel: async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+      if (req.method !== 'POST') {
+        sendJson(res, 405, { error: 'method not allowed' })
+        return
+      }
+      const body = SetAppLevelSchema.safeParse(await readJsonBody(req))
+      if (!body.success) {
+        sendJson(res, 400, { error: 'invalid level change' })
+        return
+      }
+      const { id, level } = body.data
+      const policy = await loadPolicy()
+      const app = policy.apps[id]
+      if (app === undefined) {
+        sendJson(res, 400, { error: 'unknown app' })
+        return
+      }
+      if (app.status !== 'connected') {
+        sendJson(res, 409, { error: 'app not connected' })
+        return
+      }
+      policy.apps[id] = { ...app, level }
+      const { mkdir, writeFile } = await import('node:fs/promises')
+      await mkdir(paths.home, { recursive: true })
+      await writeFile(paths.policy, `${JSON.stringify(policy, null, 2)}\n`, 'utf8')
+      await appendEvent(paths.log, {
+        event: 'app-level-changed',
+        actor: actorOf(req),
+        appId: id,
+        level,
+      })
+      sendJson(res, 200, { ok: true, apps: policy.apps })
+    },
+
+    /** `POST /api/agentia/apps/add` — add one OAuth app to the catalog. */
+    addApp: async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+      if (req.method !== 'POST') {
+        sendJson(res, 405, { error: 'method not allowed' })
+        return
+      }
+      const body = AddAppSchema.safeParse(await readJsonBody(req))
+      if (!body.success) {
+        sendJson(res, 400, { error: 'invalid app' })
+        return
+      }
+      const { id, name } = body.data
+      const policy = await loadPolicy()
+      const existing = policy.apps[id]
+      if (existing !== undefined) {
+        sendJson(res, 409, { error: 'app already exists' })
+        return
+      }
+      const app: AppState = { id, name, status: 'off', source: 'oauth', level: 0 }
+      policy.apps[id] = app
+      const { mkdir, writeFile } = await import('node:fs/promises')
+      await mkdir(paths.home, { recursive: true })
+      await writeFile(paths.policy, `${JSON.stringify(policy, null, 2)}\n`, 'utf8')
+      await appendEvent(paths.log, { event: 'app-added', actor: actorOf(req), appId: id })
+      sendJson(res, 200, { ok: true, apps: policy.apps })
+    },
+
+    /** `POST /api/agentia/apps/connect` — start connecting one off app. */
+    connectApp: async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+      if (req.method !== 'POST') {
+        sendJson(res, 405, { error: 'method not allowed' })
+        return
+      }
+      const body = ConnectAppSchema.safeParse(await readJsonBody(req))
+      if (!body.success) {
+        sendJson(res, 400, { error: 'invalid app' })
+        return
+      }
+      const { id } = body.data
+      const policy = await loadPolicy()
+      const app = policy.apps[id]
+      if (app === undefined) {
+        sendJson(res, 400, { error: 'unknown app' })
+        return
+      }
+      if (app.status !== 'off') {
+        sendJson(res, 409, { error: 'app already connecting or connected' })
+        return
+      }
+      policy.apps[id] = { ...app, status: 'connecting' }
+      const { mkdir, writeFile } = await import('node:fs/promises')
+      await mkdir(paths.home, { recursive: true })
+      await writeFile(paths.policy, `${JSON.stringify(policy, null, 2)}\n`, 'utf8')
+      await appendEvent(paths.log, { event: 'app-connect-started', actor: actorOf(req), appId: id })
+      sendJson(res, 200, { ok: true, apps: policy.apps })
+    },
   }
 }
 
 /**
- * Apply the agentiaDSH host service: register the six routes on the DSH web
+ * Apply the agentiaDSH host service: register the eight routes on the DSH web
  * server. The registration disposers ride `ctx.effect`, so the routes go away
  * with the service.
  * @param ctx - the Cordis context (webServer service injected).
@@ -281,4 +415,7 @@ export function apply(ctx: Context): void {
   register('/api/agentia/request', handlers.request)
   register('/api/agentia/decide', handlers.decide)
   register('/api/agentia/policy', handlers.policy)
+  register('/api/agentia/apps', handlers.apps)
+  register('/api/agentia/apps/add', handlers.addApp)
+  register('/api/agentia/apps/connect', handlers.connectApp)
 }

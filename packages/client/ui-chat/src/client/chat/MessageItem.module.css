@@ -7,6 +7,17 @@
   gap: 6px;
 }
 
+/* Shared-session sender label: above the bubble, right-aligned with it. */
+.senderLabel {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
 .userStack {
   display: flex;
   flex-direction: column;

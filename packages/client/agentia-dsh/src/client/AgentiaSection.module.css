@@ -1,4 +1,4 @@
-/* Agentia sharing section: pending queue, audit table, policy form. */
+/* Agentia section: access panel (v2 per-app levels), pending queue, audit table, policy form. */
 
 .section {
   display: flex;
@@ -173,4 +173,206 @@ button:disabled {
   font: inherit;
   font-size: 13px;
   padding: 4px 8px;
+}
+
+/* --- Access panel (v2) ------------------------------------------------ */
+
+.panelHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.panelSub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.userBadge {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+}
+
+.connectingStrip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 10px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+  background: var(--dsw-alias-warning-bg, rgba(217, 164, 65, 0.12));
+  font-size: 13px;
+}
+
+.connectingDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dsw-alias-warning-label, #d9a441);
+  animation: agentia-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes agentia-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.appList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.appRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+}
+
+.monogram {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  background: var(--dsw-alias-fill-secondary, rgba(127, 127, 127, 0.16));
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.appMeta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 120px;
+}
+
+.sourceTag {
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.levelToggle {
+  display: flex;
+  flex: 1;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.levelBtn {
+  flex: 1;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  padding: 6px 8px;
+}
+
+.levelBtn + .levelBtn {
+  border-left: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.levelActive {
+  font-weight: 600;
+}
+
+.levelOff.levelActive {
+  background: var(--dsw-alias-fill-secondary, rgba(127, 127, 127, 0.2));
+  color: var(--dsw-alias-label-primary);
+}
+
+.levelRead.levelActive {
+  background: var(--dsw-alias-accent-bg, #2f6fed);
+  color: var(--dsw-alias-accent-fg, #ffffff);
+}
+
+.levelDraft.levelActive {
+  background: var(--dsw-alias-warning-label, #d9a441);
+  color: #20180a;
+}
+
+.levelWrite.levelActive {
+  background: var(--dsw-alias-success-label, #4a9d5f);
+  color: #ffffff;
+}
+
+.connectBtn {
+  margin-left: auto;
+}
+
+.moreApps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.addAppForm {
+  display: flex;
+  gap: 8px;
+}
+
+.addAppInput {
+  flex: 1;
+  min-width: 0;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 10px;
+}
+
+.summary {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--dsw-alias-fill-secondary, rgba(127, 127, 127, 0.12));
+  font-size: 13px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legendChip {
+  padding: 2px 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.perPerson {
+  margin: 0;
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
 }

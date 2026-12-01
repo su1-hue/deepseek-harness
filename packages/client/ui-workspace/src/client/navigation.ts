@@ -143,6 +143,12 @@ export interface UiWorkspace {
    * @returns idempotent disposer owned by the caller's Cordis fiber.
    */
   whenAccess(workspaceId: WorkspaceId, action: RemoteEndpoint, callback: () => AccessEffect): () => void
+  /**
+   * Clear the current selection when it is a shared Session the owner revoked,
+   * so a revoked Peer never renders a Session it may no longer read.
+   * @param sessionId - Session removed from the current Peer's share list.
+   */
+  dismissRevokedSession(sessionId: SessionId): void
 }
 
 declare module '@deepseek-ai/cordis' {
@@ -510,6 +516,10 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       || !this.workspaces.list.getSnapshot().archivedSessionIds.includes(current)) return false
     this.clearMain()
     return true
+  }
+
+  dismissRevokedSession(sessionId: SessionId): void {
+    if (this.mainReference?.sessionId === sessionId) this.clearMain()
   }
 
   private clearMain(): void {
