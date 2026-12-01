@@ -1,140 +1,99 @@
-# agentiaDSH — plugin de validation du partage
+---
+description: "Per-app access levels for connected services, the sharing consent queue, and the audit log, served as HTTP routes on the DSH web server."
+kind: "package-reference"
+---
 
-Plugin DSH pour **tous les utilisateurs** : toute application qui demande à
-partager des données (via la passerelle SSO `12344.vr2.in`) est **validée par
-l'utilisateur**, l'événement est **journalisé**, et la décision est visible
-dans une section des Réglages de DSH.
+# @agentia/dsh-agentia-host
 
-Le plugin est **isolé de DSH standard** : il se compose par overlay
-(`agentia.overlay.yml`) sans modifier les paquets DSH, à l'exception d'un
-petit patch core (slot `settings.launcher.menu.item`) nécessaire pour la
-ligne du menu launcher — voir [Patch core](#patch-core-slot-settingslaunchermenuitem).
+English | [中文](README.zh.md)
 
-## Composition
+## Summary
 
-| Moitié | Paquet | Rôle |
-|---|---|---|
-| Hôte | `@agentia/dsh-agentia-host` (ce répertoire) | Moteur de politique, journal, file de consentement ; routes `GET/POST /api/agentia/*` sur le web server de DSH |
-| Client | `@agentia/dsh-agentia-client` (`packages/client/agentia-dsh/`) | Section « Agentia » des Réglages + ligne du menu launcher (coin inférieur droit) |
-| Passerelle | `gateway/agentia_policy.py` | Miroir Python 1:1 du moteur de politique (stdlib uniquement) pour la passerelle `dsh-gateway.py` |
+This package installs the Agentia host half: one policy engine, one append-only audit log, and one pending consent queue, served through eight HTTP routes under `/api/agentia/` on the DSH web server. Every connected service — Gmail, Drive, Docs, Sheets, Slides, Chat, Keep, Apps Script, and custom OAuth apps — carries one of four access levels (0 OFF, 1 READ, 2 DRAFT, 3 WRITE/SEND); levels are stored per person in `~/.dsh-agentia` and enforced at the tool boundary. A Python mirror of the policy engine ships for the gateway.
 
-Les deux moitiés partagent **les mêmes sémantiques de politique** : les
-fixtures de test sont dupliquées côté TS (`tests/policy.spec.ts`) et Python
-(`tests/test_policy.py`) et doivent rester 1:1.
+## Table of Contents
 
-## Fichiers (domicile)
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Further Exploration](#further-exploration)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
 
-Tous dans `~/.dsh-agentia/` (ou `AGENTIA_HOME` si défini) :
+-----
 
-| Fichier | Contenu |
+<a id="use-this-package"></a>
+## Use this package
+
+Mount the plugin in a DSH profile through the `agentia.overlay.yml` composition. It registers eight routes on the DSH web server: `GET|PUT /api/agentia/policy`, `GET /api/agentia/pending`, `GET /api/agentia/log`, `GET /api/agentia/apps`, `POST /api/agentia/request`, `POST /api/agentia/decide`, `POST /api/agentia/apps/add`, and `POST /api/agentia/apps/connect`. State lives in `~/.dsh-agentia` (override with `AGENTIA_HOME`): `policy.json`, `shares.jsonl`, and `pending.json`.
+
+```yaml
+- id: agentia
+  name: '@agentia/dsh-agentia-host'
+```
+
+Level changes audit as `app-level-changed`, new OAuth apps audit as `app-added`, and connection starts audit as `app-connect-started`. A consent decision audits as `share-decided` with the actor taken from the request body, falling back to the first `x-agentia-actor` header value.
+
+-----
+
+<a id="understand-the-implementation"></a>
+## Understand the implementation
+
+<details>
+<summary>Implementation internals — click to expand</summary>
+
+`apply` registers the eight route handlers as web-server effects; each handler validates its body with a Zod schema, answers JSON, and appends audit lines to `shares.jsonl`. The policy is one JSON document holding `requireConsent`, `maxPermission`, `logAll`, and the per-app access state. `defaultApps()` seeds the nine-app catalog: Gmail and Drive start connected at READ, the other harness apps start OFF, and Salesforce starts OFF as an OAuth app. `mergeApps` keeps stored state for known apps and drops unknown ids. The Python mirror `gateway/agentia_policy.py` re-implements `evaluatePolicy` with the stdlib only, so the gateway can pre-check requests without a Node process.
+
+| File | Role |
 |---|---|
-| `policy.json` | Politique (créée avec les valeurs par défaut au premier usage) |
-| `shares.jsonl` | Journal append-only — une ligne JSON par événement |
-| `pending.json` | File de consentement (demandes en attente de décision) |
+| [`src/apps.ts`](src/apps.ts) | App catalog, four-level model, and the `appAllows` gate |
+| [`src/policy.ts`](src/policy.ts) | Policy schema, defaults, and `evaluatePolicy` |
+| [`src/log.ts`](src/log.ts) | Append-only JSONL audit and pending-queue writers |
+| [`src/paths.ts`](src/paths.ts) | `~/.dsh-agentia` home resolution |
+| [`src/index.ts`](src/index.ts) | Eight route handlers, Zod schemas, and `apply` |
+| [`gateway/agentia_policy.py`](gateway/agentia_policy.py) | Stdlib-only Python mirror of the policy engine |
 
-## Contrat de politique
+</details>
 
-```jsonc
-{
-  "requireConsent": true,      // toute demande passe par validation humaine
-  "logAll": true,              // chaque événement est journalisé
-  "maxPermission": "view",     // « edit » refusé au-delà
-  "allowedRecipients": null,   // null = tous ; sinon liste de sub
-  "deniedRecipients": [],      // toujours refusés
-  "piiPatterns": [ "…email…", "sk_test_", "6LdpuLQp" ]
-}
-```
+Levels are per person: the policy file never leaves the home directory, and the routes never accept a target user id.
 
-Ordre d'évaluation :
+-----
 
-1. destinataire dans `deniedRecipients` → **deny** ;
-2. `allowedRecipients` non null et destinataire absent → **deny** ;
-3. `permission` > `maxPermission` → **deny** ;
-4. un `piiPatterns` matche `title`/`payloadSummary` → **pending**
-   (motif `pii-detected`), **quelle que soit** `requireConsent` — une donnée
-   PII n'est jamais autorisée automatiquement ;
-5. `requireConsent` (et aucun PII) → **pending** (motif `consent-required`) ;
-6. sinon **allow**.
+<a id="further-exploration"></a>
+## Further Exploration
 
-Un motif de regex invalide ne casse pas l'évaluation : il est appliqué en
-recherche littérale insensible à la casse.
+- [Agentia client](../../client/agentia-dsh/README.md) — the settings section and launcher row that consume these routes.
+- [Slots](../../client/ui-slots/README.md) — the slot registry the client half registers into.
+- [Locale](../../client/locale/README.md) — the locale runtime the client dictionaries plug into.
 
-## API (web server de DSH, `127.0.0.1` uniquement)
+-----
 
-| Route | Méthode | Rôle |
-|---|---|---|
-| `/api/agentia/log` | GET | Journal (limité) |
-| `/api/agentia/pending` | GET | File de consentement |
-| `/api/agentia/request` | POST | Dépose une demande de partage (→ décision `allow`/`deny`/`pending`) |
-| `/api/agentia/decide` | POST | Valide ou refuse une demande en attente |
-| `/api/agentia/policy` | GET / PUT | Lit / met à jour la politique |
+<a id="model-experience"></a>
+## Model Experience
 
-La moitié client consomme ces routes même origine via la passerelle
-(`https://12344.vr2.in/api/agentia/*`).
+None, as this package stores policy state and contributes no model input.
 
-## Activation
+#### KV Cache effect
 
-```bash
-# Depuis le checkout de DSH :
-pnpm dsh web --patch packages/host/agentia-dsh/agentia.overlay.yml
-```
+None; this package neither assembles nor sends a provider request.
 
-L'overlay insère deux entrées dans la composition cordis :
-`agentia-dsh` (hôte) et `agentia-dsh-client` (client). La section « Agentia »
-apparaît alors dans les Réglages, et une ligne « Agentia » dans le menu
-launcher (bouton en bas à droite, à côté de Réglages).
+## Known Limitations and Deferred Work
 
-### Dégradation gracieuse
+<a id="known-limitations-and-deferred-work"></a>
 
-Sans le patch core (slot non déclaré), `ctx.slots.inject` est un no-op : la
-section Réglages reste fonctionnelle, seule la ligne du launcher manque.
-**En revanche, la moitié client ne compile que si le slot est déclaré**
-(`inject`/`register` sont typés contre le `SlotMap`) — d'où l'ordre de
-commit : patch core d'abord, plugin ensuite.
+These limits apply to the storage and consent operation itself.
 
-## Patch core (`settings.launcher.menu.item`)
+- **State is per host** — `~/.dsh-agentia` is local; two hosts do not sync policies or audit lines.
+- **OAuth apps are stubs** — `apps/connect` marks an app `connecting` and audits the start, but no OAuth flow completes the connection.
+- **Audit lines are append-only** — there is no rotation, pruning, or export route.
+- **The Python mirror is a mirror** — it is tested against the same fixtures, but the two implementations can drift without a CI gate.
 
-Cinq fichiers DSH (commit distinct du plugin) :
+<a id="dev-note"></a>
+### Dev Note
 
-1. `packages/client/ui-settings/src/client/contract/slots.ts` — déclaration
-   du slot + `openSection` sur le props owner du launcher ;
-2. `packages/client/ui-settings-general/src/client/SettingsRoot.tsx` — passe
-   `openSection` au launcher ;
-3. `packages/client/ui-settings-account/src/client/index.ts` — projection
-   en cache (version + révision) des entrées du slot vers
-   `hooks.menuItems` ;
-4. `packages/client/ui-settings-account/src/client/AccountSection.tsx` —
-   type du hook (`LauncherMenuItemEntry[]`) ;
-5. `packages/client/ui-settings-account/src/client/AccountMenu.tsx` — rend
-   les lignes contributées (après « Contact ») et route leur clic vers
-   `openSection(id)`.
+<details>
+<summary>Working context for maintainers — click to expand</summary>
 
-## Tests
+None.
 
-```bash
-# Depuis la racine du dépôt (convention du repo : config vitest racine) :
-# Moteur de politique (TS) : 45 tests
-pnpm exec vitest run packages/host/agentia-dsh
-# Miroir Python : 23 tests
-python3 -m pytest packages/host/agentia-dsh/gateway/test_agentia_policy.py -q
-# Moitié client : 12 tests
-pnpm exec vitest run packages/client/agentia-dsh
-# Compatibilité version DSH (matrice dshVersions de package.json)
-pnpm --filter @agentia/dsh-agentia-host test:version
-```
-
-Chaque version de DSH doit être ajoutée à `dshVersions.tested[]` (le check
-`test:version` échoue sous `min` et avertit hors `tested[]`). Le workflow CI
-`.github/workflows/agentia-dsh.yml` exécute cette matrice sur chaque release
-de DSH.
-
-## Limites connues
-
-- Les gates globales du dépôt (`pnpm check:ci`, couverture 100 %) incluront
-  les nouveaux paquets après régénération des catalogues ; jusqu'à là,
-  vérifier avec `pnpm exec tsx scripts/verify-client-packages.ts` et
-  `scripts/verify-client-ui-i18n.ts` (les 2 signalements dans
-  `ui-workspace` sont pré-existants, hors plugin).
-- `fr` n'est pas enregistré par le plugin : la langue française est déjà
-  enregistrée par le plugin locale en production ; en test, le bench
-  l'ajoute via `locale.addLanguage`.
+</details>

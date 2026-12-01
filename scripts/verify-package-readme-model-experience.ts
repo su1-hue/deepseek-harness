@@ -258,6 +258,8 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/web/web-fetch-http': { kind: 'indirect', reason: 'The provider backend delegates model rendering to dsh-tool-web.' },
   'packages/web/web-search-exa': { kind: 'indirect', reason: 'The provider backend delegates model rendering to dsh-tool-web.' },
   'packages/workflow/workflow': { kind: 'indirect', reason: 'The service delegates parent and child model rendering to its consumer and engine.' },
+  'packages/host/agentia-dsh': { kind: 'none', reason: 'Stores per-person policy state, the audit log, and the consent queue; registers no model-facing surface.' },
+  'packages/client/agentia-dsh': { kind: 'none', reason: 'Browser-side settings surface for app access levels and consent; registers nothing model-facing.' },
 }
 
 interface Failure {

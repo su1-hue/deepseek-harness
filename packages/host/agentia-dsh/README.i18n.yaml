@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/host/agentia-dsh/README.md
+/:
+  en: 8d23a38bdac00253
+  zh: 3c6a9cc826b706f8
+/agentia-dsh-agentia-host:
+  en: df43b2081f9255c7
+  zh: b329c92f484197ad
+/agentia-dsh-agentia-host/summary:
+  en: 385308d18040784f
+  zh: 1e6827ef0e8694ac
+/agentia-dsh-agentia-host/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/agentia-dsh-agentia-host/use-this-package:
+  en: f790fdcd2917ea5b
+  zh: 66e117f488bc731c
+/agentia-dsh-agentia-host/understand-the-implementation:
+  en: 260d3a349cc7193c
+  zh: 981d112cedf26313
+/agentia-dsh-agentia-host/further-exploration:
+  en: 18b7e992ab0b922e
+  zh: 084d87a54a9ba3c5
+/agentia-dsh-agentia-host/model-experience:
+  en: a327fb17ff988f20
+  zh: ad8d28ef959e78bf
+/agentia-dsh-agentia-host/model-experience/kv-cache-effect:
+  en: ca75c51c89c2c9b0
+  zh: f57cc48a1b5cbfa9
+/agentia-dsh-agentia-host/known-limitations-and-deferred-work:
+  en: 6e2685f99f804f68
+  zh: c9998e9067826e5a
+/agentia-dsh-agentia-host/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: e88aeb617ffb74ea

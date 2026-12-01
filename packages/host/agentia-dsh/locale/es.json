@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Acceso y compartición de Agentia",
+    "description": "Niveles de acceso por aplicación para los servicios conectados, además de la cola de consentimiento de compartir y el registro de auditoría."
+  }
+}
