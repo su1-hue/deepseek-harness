@@ -2886,6 +2886,12 @@ importers:
 
   packages/bundle/web-app:
     dependencies:
+      '@agentia/dsh-agentia-client':
+        specifier: workspace:*
+        version: link:../../client/agentia-dsh
+      '@agentia/dsh-agentia-host':
+        specifier: workspace:*
+        version: link:../../host/agentia-dsh
       '@deepseek-ai/dsh-agent-instructions':
         specifier: workspace:*
         version: link:../../context/agent-instructions
