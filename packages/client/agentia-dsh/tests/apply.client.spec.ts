@@ -7,6 +7,7 @@ import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { apply, inject } from '../src/client/index.ts'
 import { apply as hostApply } from '../src/index.ts'
+import { de, en, es, fr, ja, pt, ru, zh } from '../src/client/locales.ts'
 
 // The lane has no jsdom `window`, so browser-language detection never runs and
 // a fresh LocaleRuntime opens on FALLBACK_LOCALE (en).
@@ -107,7 +108,44 @@ describe('agentia-dsh apply', () => {
     expect(resolveSlotLabel(slots.entries('settings.section')[0]!.options.label)).toBe('Agentia')
 
     await fiber.dispose()
-    // The effect cleanup unregisters both dictionaries; t falls back to the key.
+    // The effect cleanup unregisters all eight dictionaries; t falls back to the key.
     expect(locale.bind('agentia')('nav')).toBe('nav')
+  })
+
+  it('keeps every dictionary key-parity with the English baseline', () => {
+    // A missing or extra key in any language would break the typed `t` seat
+    // for that locale; the baseline key set is the contract.
+    const baseline = Object.keys(en).slice().sort()
+    for (const dict of [fr, zh, ja, es, de, ru, pt]) {
+      expect(Object.keys(dict).slice().sort()).toEqual(baseline)
+    }
+  })
+
+  it('registers a dictionary for every locale the UI offers', async () => {
+    const { ctx, slots, locale } = await bench()
+    declareSectionSlot(slots)
+    declareLauncherSlot(slots)
+
+    await ctx.plugin({ inject: [...inject], apply }).await()
+    const rowLabel = () => resolveSlotLabel(slots.entries('settings.launcher.menu.item')[0]!.options.label)
+
+    // zh + en are the built-in baseline; the rest are language-pack additions
+    // the settings UI offers, so they must be declared before setLocale.
+    const builtIn = new Set(['en', 'zh'])
+    const cases: Array<[string, string]> = [
+      ['en', 'Agentia sharing'],
+      ['zh', 'Agentia 共享'],
+      ['ja', 'Agentia シェア'],
+      ['es', 'Compartir Agentia'],
+      ['fr', 'Partage Agentia'],
+      ['de', 'Agentia-Freigabe'],
+      ['ru', 'Шаринг Agentia'],
+      ['pt', 'Partilha Agentia'],
+    ]
+    for (const [id, expected] of cases) {
+      if (!builtIn.has(id)) locale.addLanguage({ id, label: id, fallback: 'en' })
+      locale.setLocale(id)
+      expect(rowLabel()).toBe(expected)
+    }
   })
 })

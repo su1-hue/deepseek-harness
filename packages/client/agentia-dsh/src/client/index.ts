@@ -15,7 +15,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { AgentiaSection } from './AgentiaSection.tsx'
-import { en, fr } from './locales.ts'
+import { de, en, es, fr, ja, pt, ru, zh, type AgentiaKey } from './locales.ts'
 
 /** Dictionary namespace owned by this plugin. */
 const NS = 'agentia'
@@ -41,14 +41,17 @@ function AgentiaLauncherRow(): null {
  */
 export function apply(ctx: ClientContext): void {
   const t = ctx.locale.bind(NS)
-  // The typed register form demands both baseline locales (zh + en); this
-  // plugin ships en + fr only, so the single-locale untyped form — the
-  // documented path for language-pack contributions — registers each
-  // dictionary on its own.
+  // The single-locale untyped form (the documented path for language-pack
+  // contributions) registers each dictionary on its own. This plugin ships
+  // all eight locales DSH supports, so the section renders in every language
+  // the UI offers.
   ctx.effect(() => {
-    const disposeEn = ctx.locale.register(NS, 'en', en)
-    const disposeFr = ctx.locale.register(NS, 'fr', fr)
-    return () => { disposeEn(); disposeFr() }
+    const dictionaries: Array<[string, Record<AgentiaKey, string>]> = [
+      ['en', en], ['fr', fr], ['zh', zh], ['ja', ja],
+      ['es', es], ['de', de], ['ru', ru], ['pt', pt],
+    ]
+    const disposes = dictionaries.map(([locale, dict]) => ctx.locale.register(NS, locale, dict))
+    return () => { for (const dispose of disposes) dispose() }
   }, 'agentia-dsh: section dictionaries')
 
   ctx.slots.inject('settings.section', () => ctx.slots.register({
