@@ -90,8 +90,7 @@ describe('agentia-dsh apply', () => {
 
     await ctx.plugin({ inject: [...inject], apply }).await()
 
-    // French is offered by the plugin itself (the built-in catalog is zh/en).
-    locale.addLanguage({ id: 'fr', label: 'Français', fallback: 'en' })
+    // French is declared by apply itself (the built-in catalog is zh/en only).
     locale.setLocale('fr')
     expect(resolveSlotLabel(slots.entries('settings.section')[0]!.options.label)).toBe('Agentia')
     expect(resolveSlotLabel(slots.entries('settings.launcher.menu.item')[0]!.options.label)).toBe('Partage Agentia')
@@ -129,9 +128,8 @@ describe('agentia-dsh apply', () => {
     await ctx.plugin({ inject: [...inject], apply }).await()
     const rowLabel = () => resolveSlotLabel(slots.entries('settings.launcher.menu.item')[0]!.options.label)
 
-    // zh + en are the built-in baseline; the rest are language-pack additions
-    // the settings UI offers, so they must be declared before setLocale.
-    const builtIn = new Set(['en', 'zh'])
+    // apply declares the six non-built-in locales itself, so every id is
+    // selectable straight away (setLocale throws on an unregistered id).
     const cases: Array<[string, string]> = [
       ['en', 'Agentia sharing'],
       ['zh', 'Agentia 共享'],
@@ -143,9 +141,26 @@ describe('agentia-dsh apply', () => {
       ['pt', 'Partilha Agentia'],
     ]
     for (const [id, expected] of cases) {
-      if (!builtIn.has(id)) locale.addLanguage({ id, label: id, fallback: 'en' })
       locale.setLocale(id)
       expect(rowLabel()).toBe(expected)
     }
+  })
+
+  it('declares the six non-built-in locales through the shared catalog', async () => {
+    const { ctx, locale } = await bench()
+    await ctx.plugin({ inject: [...inject], apply }).await()
+
+    // Built-in zh/en plus the six apply declares; the menu now offers all eight.
+    const ids = locale.getLocale().locales.map(locale => locale.id).sort()
+    expect(ids).toEqual(['de', 'en', 'es', 'fr', 'ja', 'pt', 'ru', 'zh'])
+  })
+
+  it('does not re-declare a locale another pack already registered', async () => {
+    const { ctx, locale } = await bench()
+    // A competing pack owns 'fr' first; apply must skip it (a second addLanguage
+    // for the occupied id would throw) and leave the pre-added label untouched.
+    locale.addLanguage({ id: 'fr', label: 'Français (pack)', fallback: 'en' })
+    await expect(ctx.plugin({ inject: [...inject], apply })).resolves.toBeDefined()
+    expect(locale.getLocale().locales.find(l => l.id === 'fr')?.label).toBe('Français (pack)')
   })
 })

@@ -20,6 +20,16 @@ import { de, en, es, fr, ja, pt, ru, zh, type AgentiaKey } from './locales.ts'
 /** Dictionary namespace owned by this plugin. */
 const NS = 'agentia'
 
+/**
+ * The six locales beyond the built-in zh/en baseline, as `[id, endonym]` pairs.
+ * Declared through `locale.addLanguage` so the shared language menu offers
+ * them; the built-in two are never re-declared (an occupied id would throw).
+ */
+const EXTRA_LOCALES: Array<[string, string]> = [
+  ['fr', 'Français'], ['es', 'Español'], ['de', 'Deutsch'],
+  ['ru', 'Русский'], ['pt', 'Português'], ['ja', '日本語'],
+]
+
 /** Required services (cordis fiber inject). */
 export const inject = ['slots', 'locale']
 
@@ -53,6 +63,18 @@ export function apply(ctx: ClientContext): void {
     const disposes = dictionaries.map(([locale, dict]) => ctx.locale.register(NS, locale, dict))
     return () => { for (const dispose of disposes) dispose() }
   }, 'agentia-dsh: section dictionaries')
+
+  // The built-in catalog is zh/en only, so the six extra dictionaries above are
+  // unreachable in the language menu unless their locale is declared. Declare
+  // each one not already occupied (another language pack may own it first);
+  // English is the fallback so the shared per-key chain always terminates.
+  ctx.effect(() => {
+    const known = new Set(ctx.locale.getLocale().locales.map(locale => locale.id.toLowerCase()))
+    const disposes = EXTRA_LOCALES
+      .filter(([id]) => !known.has(id))
+      .map(([id, label]) => ctx.locale.addLanguage({ id, label, fallback: 'en' }))
+    return () => { for (const dispose of disposes) dispose() }
+  }, 'agentia-dsh: selectable languages')
 
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section',
