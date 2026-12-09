@@ -15,6 +15,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { AgentiaSection } from './AgentiaSection.tsx'
+import { ConsentBanner } from './ConsentBanner.tsx'
 import { de, en, es, fr, ja, pt, ru, zh, type AgentiaKey } from './locales.ts'
 
 /** Dictionary namespace owned by this plugin. */
@@ -83,6 +84,17 @@ export function apply(ctx: ClientContext): void {
     label: () => t('nav'),
     locale: NS,
   }, AgentiaSection))
+
+  // A queued consent request should surface frame-wide, not only buried in the
+  // Agentia section. The banner polls the pending queue and hides itself while
+  // it is empty; the registration rides ctx.slots.inject so a core that never
+  // declares the overlay slot simply skips it.
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay',
+    id: 'agentia.consent-banner',
+    order: 10,
+    locale: NS,
+  }, ConsentBanner))
 
   // The account launcher declares this slot in its children table (core patch);
   // without the patch the callback never runs and the row stays absent.

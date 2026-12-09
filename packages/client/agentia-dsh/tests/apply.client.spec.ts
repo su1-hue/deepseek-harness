@@ -39,6 +39,14 @@ function declareLauncherSlot(slots: SlotRegistry): () => void {
   } as never, () => null)
 }
 
+/** The shell overlay entry, declaring the frame-wide overlay list slot. */
+function declareOverlaySlot(slots: SlotRegistry): () => void {
+  return slots.register({
+    name: 'root',
+    children: { 'shell.overlay': { kind: 'list', scope: 'root' } },
+  } as never, () => null)
+}
+
 describe('agentia-dsh apply', () => {
   it('keeps the host Loader entry inert', () => {
     expect(hostApply).not.toThrow()
@@ -162,5 +170,30 @@ describe('agentia-dsh apply', () => {
     locale.addLanguage({ id: 'fr', label: 'Français (pack)', fallback: 'en' })
     await expect(ctx.plugin({ inject: [...inject], apply })).resolves.toBeDefined()
     expect(locale.getLocale().locales.find(l => l.id === 'fr')?.label).toBe('Français (pack)')
+  })
+
+  it('registers the frame-wide consent banner into the overlay slot', async () => {
+    const { ctx, slots } = await bench()
+    declareOverlaySlot(slots)
+
+    await ctx.plugin({ inject: [...inject], apply }).await()
+
+    // The banner rides the additive shell.overlay list slot (a queued consent
+    // request must surface frame-wide, not only in the Agentia section).
+    const overlays = slots.entries('shell.overlay')
+    const banner = overlays.find(entry => entry.options.id === 'agentia.consent-banner')
+    expect(banner).toBeTruthy()
+    expect(banner!.options).toMatchObject({ order: 10 })
+  })
+
+  it('skips the consent banner when the core never declares the overlay slot', async () => {
+    const { ctx, slots } = await bench()
+    declareSectionSlot(slots)
+
+    // A core without the overlay declaration: the banner inject never runs, but
+    // the section still registers and apply does not throw.
+    await ctx.plugin({ inject: [...inject], apply }).await()
+    expect(slots.entries('shell.overlay')).toHaveLength(0)
+    expect(slots.entries('settings.section')).toHaveLength(1)
   })
 })

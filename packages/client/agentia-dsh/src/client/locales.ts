@@ -148,6 +148,10 @@ export type AgentiaKey =
   | 'appActionError'
   /** Access panel empty state. */
   | 'appsEmpty'
+  /** Consent banner: pending-share phrase (the component prepends the count). */
+  | 'consentBanner'
+  /** Consent banner: where to review the pending queue. */
+  | 'consentBannerHint'
 
 /** English dictionary. */
 export const en: Record<AgentiaKey, string> = {
@@ -222,6 +226,8 @@ export const en: Record<AgentiaKey, string> = {
   connectStarted: 'Connection started.',
   appActionError: 'The app change failed (unknown app or not connected).',
   appsEmpty: 'No app is registered yet.',
+  consentBanner: 'awaiting consent',
+  consentBannerHint: 'Review in the Agentia settings',
 }
 
 /** French dictionary. */
@@ -297,6 +303,8 @@ export const fr: Record<AgentiaKey, string> = {
   connectStarted: 'Connexion démarrée.',
   appActionError: 'Le changement d’app a échoué (app inconnue ou non connectée).',
   appsEmpty: 'Aucune app n’est enregistrée.',
+  consentBanner: 'en attente de consentement',
+  consentBannerHint: 'Voir dans les réglages Agentia',
 }
 
 /**
@@ -375,6 +383,8 @@ export const zh: Record<AgentiaKey, string> = {
   connectStarted: '连接已启动。',
   appActionError: '应用更改失败（未知应用或未连接）。',
   appsEmpty: '尚未注册任何应用。',
+  consentBanner: '项共享待确认',
+  consentBannerHint: '在 Agentia 设置中查看',
 }
 
 /** Japanese. App names, the `OAuth` tag and the `Agentia` brand stay verbatim. */
@@ -450,6 +460,8 @@ export const ja: Record<AgentiaKey, string> = {
   connectStarted: '接続を開始しました。',
   appActionError: 'アプリの変更が失敗しました（未知のアプリ、または未接続）。',
   appsEmpty: 'まだアプリが登録されていません。',
+  consentBanner: '件の共有が同意待ち',
+  consentBannerHint: 'Agentia の設定で確認',
 }
 
 /** Spanish. App names, the `OAuth` tag and the `Agentia` brand stay verbatim. */
@@ -525,6 +537,8 @@ export const es: Record<AgentiaKey, string> = {
   connectStarted: 'Conexión iniciada.',
   appActionError: 'El cambio de app falló (app desconocida o no conectada).',
   appsEmpty: 'Aún no hay ninguna app registrada.',
+  consentBanner: 'en espera de consentimiento',
+  consentBannerHint: 'Revisar en los ajustes de Agentia',
 }
 
 /** German. App names, the `OAuth` tag and the `Agentia` brand stay verbatim. */
@@ -600,6 +614,8 @@ export const de: Record<AgentiaKey, string> = {
   connectStarted: 'Verbindung gestartet.',
   appActionError: 'Die App-Änderung ist fehlgeschlagen (unbekannte App oder nicht verbunden).',
   appsEmpty: 'Noch ist keine App registriert.',
+  consentBanner: 'auf Zustimmung wartend',
+  consentBannerHint: 'In den Agentia-Einstellungen prüfen',
 }
 
 /** Russian. App names, the `OAuth` tag and the `Agentia` brand stay verbatim. */
@@ -675,6 +691,8 @@ export const ru: Record<AgentiaKey, string> = {
   connectStarted: 'Подключение запущено.',
   appActionError: 'Изменение приложения не удалось (неизвестное приложение или не подключено).',
   appsEmpty: 'Пока нет ни одного зарегистрированного приложения.',
+  consentBanner: 'в ожидании согласия',
+  consentBannerHint: 'Смотреть в настройках Agentia',
 }
 
 /** Portuguese. App names, the `OAuth` tag and the `Agentia` brand stay verbatim. */
@@ -750,4 +768,6 @@ export const pt: Record<AgentiaKey, string> = {
   connectStarted: 'Ligação iniciada.',
   appActionError: 'A alteração da app falhou (app desconhecida ou não ligada).',
   appsEmpty: 'Ainda não há nenhuma app registada.',
+  consentBanner: 'em espera de consentimento',
+  consentBannerHint: 'Ver nas configurações do Agentia',
 }
