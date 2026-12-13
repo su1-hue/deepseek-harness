@@ -249,7 +249,7 @@
   min-width: 0;
   display: inline-flex;
   align-items: center;
-  overflow: hidden;
+  overflow: visible;
   padding: 0;
   border: none;
   background: transparent;
@@ -269,15 +269,43 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 24px;
   min-width: 0;
 }
 
 .brandMark {
-  flex: none;
+  flex: 1;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  background: transparent;
+  overflow: visible;
+}
+
+/* Brand logo theme switch, keyed on the app's own markers (ui-theme boot
+   injection and ui-layout ThemePresenter): dark is body[data-ds-dark-theme];
+   light is html[data-ds-theme-source='light'], or 'system' with the dark
+   attribute removed (resolved light — 'system' is the default preference).
+   No marker present keeps the dark logo, the pre-boot state. !important
+   overrides the imgs' inline display. */
+.logoLight {
+  display: none !important;
+}
+
+:global(html[data-ds-theme-source='light']) .logoDark {
+  display: none !important;
+}
+
+:global(html[data-ds-theme-source='light']) .logoLight {
+  display: block !important;
+}
+
+:global(html[data-ds-theme-source='system']) :global(body:not([data-ds-dark-theme])) .logoDark {
+  display: none !important;
+}
+
+:global(html[data-ds-theme-source='system']) :global(body:not([data-ds-dark-theme])) .logoLight {
+  display: block !important;
 }
 
 .brandName {
@@ -312,9 +340,12 @@
 /* Local-build fallbacks copy the version, also on macOS, where the
    surrounding brand is a window-drag surface. */
 .copyVersion {
+  flex: 1;
+  min-width: 0;
   display: inline-flex;
   cursor: pointer;
   -webkit-app-region: no-drag;
+  background: transparent;
 }
 
 .localBuildTitle {

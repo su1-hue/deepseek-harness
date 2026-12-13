@@ -19,7 +19,7 @@
 import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
-  FishLogo, IconAppsAddOutlineRegular, IconNewChatOutlineMedium, IconNewChatOutlineRegular, IconPanelLeftOutlineRegular,
+  IconAppsAddOutlineRegular, IconNewChatOutlineMedium, IconNewChatOutlineRegular, IconPanelLeftOutlineRegular,
   isDarwinDesktop, Menu, ShortcutKeys, Toast, Tooltip, writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -253,7 +253,7 @@ export function SidebarRoot({
       >
         {!wide && !windowsTitlebar && (
           <span className={css.railMark} aria-hidden="true">
-            {renderSlot('sidebar.brand.mark', { size: 24 }, { fallback: <FishLogo size={24} /> })}
+            {renderSlot('sidebar.brand.mark', { size: 24 }, { fallback: <img src="./ash-logo-icon-v1.png" alt="ASH" height={24} style={{ maxWidth: '100%', width: 'auto', objectFit: 'contain', display: 'block' }} /> })}
           </span>
         )}
         {/* Rail icons render at 18 (figma rail spec); expanded keeps the glyph-native sizes. */}
@@ -293,11 +293,11 @@ export function SidebarRoot({
               <span className={css.brandMark}>
                 {renderSlot('sidebar.brand.mark', { size: 24 }, {
                   fallback: buildVersion === undefined
-                    ? <FishLogo size={24} />
-                    : <span className={css.copyVersion} data-copy-version onClick={copyVersion(buildVersion)}><FishLogo size={24} /></span>,
+                    ? <><img className={css.logoDark} src="./ash-logo-v7.png" alt="ASH" style={{ width: '100%', maxWidth: '230px', height: 'auto', objectFit: 'contain', display: 'block' }} /><img className={css.logoLight} src="./ash-logo-light-v1.png" alt="ASH Local Build" style={{ width: '100%', maxWidth: '230px', height: 'auto', objectFit: 'contain', display: 'block' }} /></>
+                    : <span className={css.copyVersion} data-copy-version onClick={copyVersion(buildVersion)}><img className={css.logoDark} src="./ash-logo-v7.png" alt="ASH" style={{ width: '100%', maxWidth: '230px', height: 'auto', objectFit: 'contain', display: 'block' }} /><img className={css.logoLight} src="./ash-logo-light-v1.png" alt="ASH Local Build" style={{ width: '100%', maxWidth: '230px', height: 'auto', objectFit: 'contain', display: 'block' }} /></span>,
                 })}
               </span>
-              <span className={css.brandName}>
+              <span className={css.brandName} style={{ display: 'none' }}>
                 {renderSlot('sidebar.brand.name', {}, {
                   fallback: buildVersion === undefined
                     ? <span className={css.fallbackBrandName}>{t('brand.localBuild')}</span>
