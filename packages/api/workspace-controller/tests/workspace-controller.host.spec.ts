@@ -7,7 +7,7 @@ import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
 import Storage from '@deepseek-ai/dsh-storage'
 import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
 import { RemoteError, type PeerId, type Principal, type RemoteInvocation } from '@deepseek-ai/dsh-typert-protocol'
-import WorkspaceRegistry from '@deepseek-ai/dsh-workspace'
+import WorkspaceRegistry, { WorkspaceUnknownSessionError } from '@deepseek-ai/dsh-workspace'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import RemoteAccessService, { type RemoteAccessCondition, type RemoteAccessRole } from '@deepseek-ai/dsh-api-remote-access'
 import WorkspaceController from '../src/index.ts'
@@ -62,7 +62,13 @@ async function harness(options: { systemDocuments?: boolean } = {}) {
   const storageDomain = new DomainFacility(ctx, { backend: 'memory', routes: {} })
   ctx.storage.mount('domain', storageDomain)
   ctx.provide('storageDomain', storageDomain)
-  ctx.provide('sessionPersistence', { list: () => Promise.resolve([]) } as never)
+  // `stat` reports no materialized log by default: the controller exercises the
+  // registry's durable removal, while the filesystem artifacts are the
+  // workspace package's own suite to verify.
+  ctx.provide('sessionPersistence', {
+    list: () => Promise.resolve([]),
+    stat: () => Promise.resolve(undefined),
+  } as never)
   await ctx.plugin(WorkspaceRegistry)
   const dispose = (): void => {}
   ctx.provide('typert', {
@@ -328,6 +334,63 @@ describe('WorkspaceController commands', () => {
     // Unpin is idempotent: an id that is not pinned is not an error.
     await expect(controller.unpinSession({ sessionId: session.id }))
       .resolves.toEqual({ pinnedSessionIds: [] })
+  })
+
+  it('permanently deletes a known Session and maps every refusal to its stable code', async () => {
+    const { controller, ctx, root } = await harness()
+    // Point the registry's artifact cleanup at the temp root, never the live home.
+    vi.stubEnv('DSH_HOME', root)
+    try {
+      const created = await controller.create({ path: stageDir(root, 'delete-me') })
+      const workspace = ctx.workspaceRegistry.get(created.workspace.workspaceId)
+      if (workspace === undefined) throw new Error('fixture Workspace disappeared')
+      const live = ctx.sessions.create(SessionId('session-11111111-2222-4333-8444-555555555555'), {
+        meta: { cwd: created.workspace.path },
+      })
+      await workspace.attachSession(live.id)
+
+      // A malformed id is refused before any state or filesystem access.
+      await expect(controller.deleteSession({ sessionId: 'plain-uuid' as SessionId }))
+        .rejects.toMatchObject({ code: 'workspace/session-id-invalid', details: { sessionId: 'plain-uuid' } })
+
+      // An id the registry never accounted for resolves as an idempotent no-op.
+      await expect(controller.deleteSession({
+        sessionId: SessionId('session-aaaa0000-bbbb-4ccc-8ddd-eeeeffff0000'),
+      })).resolves.toEqual({ deleted: true })
+
+      // An active Session is refused with the activity that still runs, and nothing is written.
+      const activity = [{ kind: 'probe' as const }]
+      const reporting = ctx.on('workspace/session-activity', async ({ sessionId }, next) =>
+        sessionId === live.id ? [...activity, ...(await next())] : next())
+      await expect(controller.deleteSession({ sessionId: live.id })).rejects.toMatchObject({
+        code: 'workspace/session-active',
+        details: { sessionId: live.id, activity },
+      })
+      expect(workspace.sessionIds).toContain(live.id)
+
+      // Asking to stop the work removes it durably and reaches the stop providers first.
+      const stops: string[] = []
+      const stopListening = ctx.on('workspace/session-stop', ({ sessionId }) => { stops.push(String(sessionId)) })
+      await expect(controller.deleteSession({ sessionId: live.id, stopActivity: true }))
+        .resolves.toEqual({ deleted: true })
+      expect(stops).toEqual([String(live.id)])
+      expect(workspace.sessionIds).not.toContain(live.id)
+      stopListening()
+      reporting()
+
+      // The durable removal is idempotent: a second delete is a no-op receipt.
+      await expect(controller.deleteSession({ sessionId: live.id })).resolves.toEqual({ deleted: true })
+
+      // A definite miss maps to session/not-found; a foreign failure propagates.
+      const deleteSpy = vi.spyOn(ctx.workspaceRegistry, 'deleteSession')
+      deleteSpy.mockRejectedValueOnce(new WorkspaceUnknownSessionError(live.id, 'delete'))
+      await expect(controller.deleteSession({ sessionId: live.id }))
+        .rejects.toMatchObject({ code: 'session/not-found', details: { sessionId: live.id } })
+      deleteSpy.mockRejectedValueOnce(new Error('delete backend down'))
+      await expect(controller.deleteSession({ sessionId: live.id })).rejects.toThrow('delete backend down')
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 })
 

@@ -1,8 +1,8 @@
 import type { z } from 'zod'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { basename, join, relative } from 'node:path'
+import { homedir, tmpdir } from 'node:os'
+import { basename, dirname, join, relative } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import Storage from '@deepseek-ai/dsh-storage'
 import type { StorageBackend } from '@deepseek-ai/dsh-storage'
@@ -22,6 +22,7 @@ import WorkspaceRegistry, {
 import type { WorkspaceDomainState, WorkspaceRecord } from '../src/index.ts'
 import { defaultWorkspaceTitle, fullyQualifiedWorkspacePath } from '../src/paths.ts'
 import * as workspacePaths from '../src/paths.ts'
+import { dshHomePath, resolveDshHome } from '../src/home.ts'
 
 const DOMAIN_VERSION = 2
 
@@ -39,6 +40,8 @@ interface HarnessOptions {
   liveSessions?: SessionHeader[]
   sessionStore?: boolean
   backend?: StorageBackend
+  /** Per-session materialized log path `stat` reports; an omitted id reports no location. */
+  statLocations?: Record<string, string>
 }
 
 /** Boot the real storage/domain/registry composition over controllable header-only peers. */
@@ -55,7 +58,16 @@ async function harness(options: HarnessOptions = {}) {
   const list = vi.fn(async (): Promise<SessionPersistenceSnapshot[]> =>
     listed.map(header => ({ header, revision: SessionPersistenceRevision(`rev-${header.id}`) })))
   const open = vi.fn(() => { throw new Error('event bodies must not be opened') })
-  const stat = vi.fn(() => { throw new Error('per-session stat must not be needed') })
+  const stat = vi.fn(async (id: SessionId): Promise<SessionPersistenceSnapshot | undefined> => {
+    if (options.statLocations === undefined) throw new Error('per-session stat must not be needed')
+    const path = options.statLocations[String(id)]
+    if (path === undefined) return undefined
+    return {
+      header: header(String(id)),
+      revision: SessionPersistenceRevision(`stat-${id}`),
+      location: { kind: 'jsonl', path },
+    }
+  })
   ctx.provide('sessionPersistence', { list, open, stat } as never)
 
   if (options.sessionStore === true) {
@@ -188,6 +200,7 @@ async function makeDir(name: string): Promise<string> {
 }
 
 afterEach(async () => {
+  vi.unstubAllEnvs()
   for (const dir of tempDirs.splice(0)) await rm(dir, { recursive: true, force: true })
   base = undefined as never
 })
@@ -1201,6 +1214,321 @@ describe('registry-global session archive', () => {
     )
     const upgraded = await harness({ pool: legacy })
     expect(upgraded.registry.archivedSessionIds).toEqual([])
+  })
+})
+
+describe('registry session delete', () => {
+  const idA = 'session-11111111-1111-4111-8111-111111111111'
+  const idB = 'session-22222222-2222-4222-8222-222222222222'
+  const idNoop = 'session-33333333-3333-4333-8333-333333333333'
+  const idStop = 'session-55555555-5555-4555-8555-555555555555'
+  const idUnknown = 'session-66666666-6666-4666-8666-666666666666'
+  const idActive = 'session-77777777-7777-4777-8777-777777777777'
+  const idEscape = 'session-88888888-8888-4888-8888-888888888888'
+  const idGhost = 'session-99999999-9999-4999-8999-999999999999'
+  const idBlocked = 'session-00000000-0000-4000-8000-000000000001'
+  const idMarker = 'session-00000000-0000-4000-8000-000000000002'
+  const idEisdir = 'session-00000000-0000-4000-8000-000000000003'
+  const idArchived = 'session-00000000-0000-4000-8000-000000000004'
+  const idPinned = 'session-00000000-0000-4000-8000-000000000005'
+  const idRecover = 'session-00000000-0000-4000-8000-000000000006'
+  const idStale = 'session-00000000-0000-4000-8000-000000000007'
+
+  const findWs = (result: Awaited<ReturnType<typeof harness>>, sessionId: string) =>
+    result.registry.list().find(item => item.sessionIds.some(id => String(id) === sessionId))
+
+  it('removes a known session: its accounting, its directory, and its cache record', async () => {
+    const home = await makeDir('dsh-delete-home')
+    vi.stubEnv('DSH_HOME', home)
+    const dirA = await makeDir('delete-a')
+    const dirB = await makeDir('delete-b')
+    const sessionDirA = join(home, 'sessions', idA)
+    await mkdir(sessionDirA, { recursive: true })
+    await writeFile(join(sessionDirA, 'session.v4.jsonl.zstd'), 'log')
+    const projCacheA = join(home, 'storages', 'session_projcache', 'sessions', `${idA}.json`)
+    await mkdir(dirname(projCacheA), { recursive: true })
+    await writeFile(projCacheA, '{}')
+
+    const result = await harness({
+      sessions: [header(idA, dirA, 100), header(idB, dirB, 200)],
+      statLocations: { [idA]: join(sessionDirA, 'session.v4.jsonl.zstd') },
+    })
+    expect(findWs(result, idA)).toBeDefined()
+    expect(findWs(result, idB)).toBeDefined()
+
+    await result.registry.deleteSession(SessionId(idA))
+
+    // idA is gone from accounting; idB and its workspace are untouched.
+    expect(findWs(result, idA)).toBeUndefined()
+    expect(findWs(result, idB)).toBeDefined()
+    await expect(realpath(sessionDirA)).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(realpath(projCacheA)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(storedState(result.pool).pendingMutation).toBeUndefined()
+  })
+
+  it('resolves an already-removed session as an idempotent no-op without writing', async () => {
+    const result = await harness({ sessions: [], statLocations: {} })
+    const order: string[] = []
+    result.ctx.on('workspace/session-stop', ({ sessionId }) => { order.push(`stop:${sessionId}`) })
+
+    await result.registry.deleteSession(SessionId(idNoop))
+    expect(result.changes.filter(change => change.table === '')).toEqual([])
+    expect(storedState(result.pool).pendingMutation).toBeUndefined()
+
+    // A no-op with stopActivity still asks providers to stop, and writes nothing.
+    await result.registry.deleteSession(SessionId(idNoop), { stopActivity: true })
+    expect(order).toEqual([`stop:${idNoop}`])
+    expect(result.changes.filter(change => change.table === '')).toEqual([])
+  })
+
+  it('refuses a non-canonical session id before any state or filesystem access', async () => {
+    const result = await harness({ sessions: [] })
+    for (const bad of [
+      'not-a-session-id',
+      '55555555-5555-4555-8555-555555555555',
+      'session-UPPER-0000-4000-8000-000000000000',
+      'session-11111111-1111-4111-8111-11111111111',
+    ]) {
+      await expect(result.registry.deleteSession(SessionId(bad)))
+        .rejects.toMatchObject({ name: 'WorkspaceSessionIdInvalidError', sessionId: bad })
+    }
+    expect(result.stat).not.toHaveBeenCalled()
+  })
+
+  it('rejects an accounted id that live sessions and persistence hold no record of', async () => {
+    const dir = await makeDir('delete-unknown')
+    const pool = storedPool(
+      [['ws-1', record(dir, [idUnknown])]],
+      { initialized: true, workspaceIds: ['ws-1'] },
+    )
+    const result = await harness({ pool, sessions: [], statLocations: {} })
+    await expect(result.registry.deleteSession(SessionId(idUnknown)))
+      .rejects.toMatchObject({ name: 'WorkspaceUnknownSessionError', sessionId: idUnknown })
+  })
+
+  it('refuses a session the activity waterfall reports active and writes nothing', async () => {
+    const dir = await makeDir('delete-active')
+    const result = await harness({ sessions: [header(idActive, dir, 100)], statLocations: {} })
+    result.ctx.on('workspace/session-activity', async ({ sessionId }, next) => {
+      const rest = await next()
+      return sessionId === idActive ? [{ kind: 'probe' }, ...rest] : rest
+    })
+    await expect(result.registry.deleteSession(SessionId(idActive))).rejects.toMatchObject({
+      name: 'WorkspaceActiveSessionError',
+      sessionId: idActive,
+      activity: [{ kind: 'probe' }],
+    })
+    expect(storedState(result.pool).pendingMutation).toBeUndefined()
+    expect(result.changes.filter(change => change.table === '')).toEqual([])
+  })
+
+  it('with stopActivity, writes the removal, stops, then removes the files', async () => {
+    const home = await makeDir('dsh-delete-stop')
+    vi.stubEnv('DSH_HOME', home)
+    const dir = await makeDir('delete-stop')
+    const sessionDir = join(home, 'sessions', idStop)
+    await mkdir(sessionDir, { recursive: true })
+    await writeFile(join(sessionDir, 'session.v4.jsonl.zstd'), 'log')
+    const projCache = join(home, 'storages', 'session_projcache', 'sessions', `${idStop}.json`)
+    await mkdir(dirname(projCache), { recursive: true })
+    await writeFile(projCache, '{}')
+
+    const result = await harness({
+      sessions: [header(idStop, dir, 100)],
+      statLocations: { [idStop]: join(sessionDir, 'session.v4.jsonl.zstd') },
+    })
+    const order: string[] = []
+    result.ctx.on('workspace/session-stop', ({ sessionId }) => { order.push(`stop:${sessionId}`) })
+    result.ctx.on('domain/changed', (change) => { if (change.table === '') order.push('write') })
+
+    await result.registry.deleteSession(SessionId(idStop), { stopActivity: true })
+    // The marker write lands first, the stop is requested after the durable
+    // removal, and the marker is cleared only once the files are gone.
+    expect(order).toEqual(['write', `stop:${idStop}`, 'write'])
+    await expect(realpath(sessionDir)).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(realpath(projCache)).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
+  it('refuses to delete a session whose directory escapes the sessions root', async () => {
+    const home = await makeDir('dsh-delete-guard')
+    vi.stubEnv('DSH_HOME', home)
+    await mkdir(join(home, 'sessions'), { recursive: true })
+    const outside = join(home, 'elsewhere', idEscape)
+    await mkdir(outside, { recursive: true })
+    const outsideLog = join(outside, 'session.v4.jsonl.zstd')
+    await writeFile(outsideLog, 'log')
+
+    const result = await harness({
+      sessions: [header(idEscape)],
+      statLocations: { [idEscape]: outsideLog },
+    })
+    await expect(result.registry.deleteSession(SessionId(idEscape)))
+      .rejects.toThrow(/escapes the sessions root/)
+    await expect(realpath(outside)).resolves.toBe(outside)
+  })
+
+  it('removes accounting for a session whose directory is already gone', async () => {
+    const home = await makeDir('dsh-delete-enent')
+    vi.stubEnv('DSH_HOME', home)
+    await mkdir(join(home, 'sessions'), { recursive: true })
+    const dir = await makeDir('delete-enent')
+    const ghostLog = join(home, 'sessions', idGhost, 'session.v4.jsonl.zstd')
+
+    const result = await harness({
+      sessions: [header(idGhost, dir, 100)],
+      statLocations: { [idGhost]: ghostLog },
+    })
+    await expect(result.registry.deleteSession(SessionId(idGhost))).resolves.toBeUndefined()
+    expect(findWs(result, idGhost)).toBeUndefined()
+    expect(storedState(result.pool).pendingMutation).toBeUndefined()
+  })
+
+  it('propagates a non-ENOENT realpath failure instead of guessing the artifact path', async () => {
+    const home = await makeDir('dsh-delete-notdir')
+    vi.stubEnv('DSH_HOME', home)
+    await mkdir(join(home, 'sessions'), { recursive: true })
+    await writeFile(join(home, 'sessions', 'blocker'), 'not a directory')
+    const dir = await makeDir('delete-notdir')
+    const blockedLog = join(home, 'sessions', 'blocker', idBlocked, 'session.v4.jsonl.zstd')
+
+    const result = await harness({
+      sessions: [header(idBlocked, dir, 100)],
+      statLocations: { [idBlocked]: blockedLog },
+    })
+    await expect(result.registry.deleteSession(SessionId(idBlocked))).rejects.toMatchObject({ code: 'ENOTDIR' })
+  })
+
+  it('keeps a recoverable marker when clearing the marker fails, and clears it on retry', async () => {
+    const dir = await makeDir('delete-marker')
+    const pool = new MemoryMediaPool()
+    const result = await harness({
+      pool,
+      backend: selectiveFailureBackend(pool, { globalAt: 4 }),
+      sessions: [header(idMarker, dir, 100)],
+      statLocations: {},
+    })
+    const warn = vi.spyOn(result.ctx.logger, 'warn').mockImplementation(() => {})
+
+    await expect(result.registry.deleteSession(SessionId(idMarker))).resolves.toBeUndefined()
+    // The removal committed but the marker could not be cleared.
+    expect(storedState(pool).pendingMutation).toEqual({ operation: 'deleteSession', sessionId: idMarker })
+    expect(storedRecord(pool, result.registry.list()[0]!.id).sessionIds).toEqual([])
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('could not be cleared'))
+
+    // A follow-up operation recovers the marker before running.
+    await expect(result.registry.deleteSession(SessionId(idMarker))).resolves.toBeUndefined()
+    expect(storedState(pool).pendingMutation).toBeUndefined()
+  })
+
+  it('propagates a non-ENOENT projcache removal failure', async () => {
+    const home = await makeDir('dsh-delete-eisdir')
+    vi.stubEnv('DSH_HOME', home)
+    await mkdir(join(home, 'sessions'), { recursive: true })
+    const dir = await makeDir('delete-eisdir')
+    const projCache = join(home, 'storages', 'session_projcache', 'sessions', `${idEisdir}.json`)
+    await mkdir(projCache, { recursive: true })
+
+    const result = await harness({
+      sessions: [header(idEisdir, dir, 100)],
+      statLocations: {},
+    })
+    await expect(result.registry.deleteSession(SessionId(idEisdir))).rejects.toMatchObject({ code: 'EISDIR' })
+  })
+
+  it('drops an archived session from the archive set and its record in one pass', async () => {
+    const dir = await makeDir('delete-archived')
+    const result = await harness({ sessions: [header(idArchived, dir, 100)], statLocations: {} })
+    await result.registry.archiveSession(SessionId(idArchived))
+    expect(result.registry.archivedSessionIds).toEqual([idArchived])
+
+    await result.registry.deleteSession(SessionId(idArchived))
+    expect(result.registry.archivedSessionIds).toEqual([])
+    expect(findWs(result, idArchived)).toBeUndefined()
+    expect(storedState(result.pool).pendingMutation).toBeUndefined()
+  })
+
+  it('drops a pinned session from the pin set and its record in one pass', async () => {
+    const dir = await makeDir('delete-pinned')
+    const result = await harness({ sessions: [header(idPinned, dir, 100)], statLocations: {} })
+    await result.registry.pinSession(SessionId(idPinned))
+    expect(result.registry.pinnedSessionIds).toEqual([idPinned])
+
+    await result.registry.deleteSession(SessionId(idPinned))
+    expect(result.registry.pinnedSessionIds).toEqual([])
+    expect(findWs(result, idPinned)).toBeUndefined()
+  })
+
+  it('completes an interrupted deleteSession at startup', async () => {
+    const home = await makeDir('dsh-delete-recover')
+    vi.stubEnv('DSH_HOME', home)
+    const dir = await makeDir('delete-recover')
+    const sessionDir = join(home, 'sessions', idRecover)
+    await mkdir(sessionDir, { recursive: true })
+    await writeFile(join(sessionDir, 'session.v4.jsonl.zstd'), 'log')
+    const projCache = join(home, 'storages', 'session_projcache', 'sessions', `${idRecover}.json`)
+    await mkdir(dirname(projCache), { recursive: true })
+    await writeFile(projCache, '{}')
+
+    const pool = storedPool(
+      [['ws-1', record(dir, [idRecover])]],
+      {
+        initialized: true,
+        workspaceIds: ['ws-1'],
+        pendingMutation: { operation: 'deleteSession', sessionId: idRecover },
+      },
+    )
+    const result = await harness({
+      pool,
+      sessions: [header(idRecover, dir, 100)],
+      statLocations: { [idRecover]: join(sessionDir, 'session.v4.jsonl.zstd') },
+    })
+    expect(storedState(pool).pendingMutation).toBeUndefined()
+    expect(storedRecord(pool, 'ws-1').sessionIds).toEqual([])
+    await expect(realpath(sessionDir)).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(realpath(projCache)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(result.registry.list()).toHaveLength(1)
+  })
+
+  it('clears a stale deleteSession marker whose session is already gone', async () => {
+    const home = await makeDir('dsh-delete-stale')
+    vi.stubEnv('DSH_HOME', home)
+    const dir = await makeDir('delete-stale')
+    const pool = storedPool(
+      [['ws-1', record(dir, [])]],
+      {
+        initialized: true,
+        workspaceIds: ['ws-1'],
+        pendingMutation: { operation: 'deleteSession', sessionId: idStale },
+      },
+    )
+    const result = await harness({ pool, sessions: [], statLocations: {} })
+    expect(storedState(pool).pendingMutation).toBeUndefined()
+    expect(result.registry.list()).toHaveLength(1)
+  })
+})
+
+describe('dsh home resolution', () => {
+  const osHome = homedir()
+
+  it('resolves a plain absolute DSH_HOME as-is', () => {
+    expect(resolveDshHome({ DSH_HOME: '/custom/root' })).toBe('/custom/root')
+  })
+
+  it('treats an unset or whitespace-only DSH_HOME as unset and falls back to ~/.dsh', () => {
+    expect(resolveDshHome({})).toBe(join(osHome, '.dsh'))
+    expect(resolveDshHome({ DSH_HOME: '   ' })).toBe(join(osHome, '.dsh'))
+  })
+
+  it('expands tilde prefixes against the operating-system home', () => {
+    expect(resolveDshHome({ DSH_HOME: '~' })).toBe(osHome)
+    expect(resolveDshHome({ DSH_HOME: '~/work' })).toBe(join(osHome, 'work'))
+    expect(resolveDshHome({ DSH_HOME: '~\\work' })).toBe(join(osHome, 'work'))
+  })
+
+  it('joins path segments onto the resolved home, including no segments', () => {
+    vi.stubEnv('DSH_HOME', '/custom/root')
+    expect(dshHomePath()).toBe('/custom/root')
+    expect(dshHomePath('sessions', 'one')).toBe('/custom/root/sessions/one')
   })
 })
 

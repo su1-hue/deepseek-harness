@@ -83,6 +83,17 @@ export class WorkspaceEntity implements Workspace {
     this.record = record
   }
 
+  /**
+   * Adopt a freshly written durable record snapshot. Registry-wide removals
+   * (deleting a session from every record) update the durable table outside
+   * this entity's own `mutate` funnel, so the registry refreshes the affected
+   * entity's snapshot with the committed record to keep `list()` current.
+   * @param record - The committed record to adopt.
+   */
+  adoptRecord(record: WorkspaceRecord): void {
+    this.record = record
+  }
+
   get path(): string {
     return this.record.path
   }

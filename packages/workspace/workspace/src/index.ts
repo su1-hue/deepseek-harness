@@ -6,7 +6,8 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { mkdir, stat } from 'node:fs/promises'
+import { mkdir, rm, realpath, stat, unlink } from 'node:fs/promises'
+import { dirname, join, sep } from 'node:path'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-session-persistence'
@@ -16,6 +17,7 @@ import type { WorkspaceEntityHost } from './entity.ts'
 
 export { WorkspaceMoveInvalidError } from './entity.ts'
 import { defaultWorkspaceTitle, fullyQualifiedWorkspacePath, realpathNormalize } from './paths.ts'
+import { dshHomePath } from './home.ts'
 import { workspaceDomainSpec } from './spec.ts'
 import type { WorkspaceDomainState, WorkspaceRecord } from './spec.ts'
 import type { SessionActivity, Workspace, WorkspaceId as WorkspaceIdBrand } from './types.ts'
@@ -40,18 +42,33 @@ export function WorkspaceId(id: string): WorkspaceId {
 }
 
 /**
- * An archiveSession or pinSession request named a session neither live nor in
- * session persistence — a definite miss only; storage faults propagate as
- * themselves.
+ * An archiveSession, pinSession, or deleteSession request named a session
+ * neither live nor in session persistence — a definite miss only; storage
+ * faults propagate as themselves.
  */
 export class WorkspaceUnknownSessionError extends Error {
   /**
    * @param sessionId - The unknown session id.
    * @param verb - The registry operation that named the session.
    */
-  constructor(readonly sessionId: SessionId, verb: 'archive' | 'pin') {
+  constructor(readonly sessionId: SessionId, verb: 'archive' | 'pin' | 'delete') {
     super(`cannot ${verb} session '${sessionId}': live sessions and session persistence hold no such session`)
     this.name = 'WorkspaceUnknownSessionError'
+  }
+}
+
+/**
+ * A deleteSession request named a session id that is not a canonical
+ * `session-<lowercase-uuid>`. The id is untrusted at the wire boundary, so the
+ * registry refuses to interpret it before any state or filesystem access.
+ */
+export class WorkspaceSessionIdInvalidError extends Error {
+  /**
+   * @param sessionId - The malformed session id.
+   */
+  constructor(readonly sessionId: string) {
+    super(`cannot delete session '${sessionId}': not a canonical session id`)
+    this.name = 'WorkspaceSessionIdInvalidError'
   }
 }
 
@@ -110,6 +127,18 @@ export interface ArchiveSessionOptions {
   readonly stopActivity?: boolean
 }
 
+/** Caller choices for {@link WorkspaceRegistry.deleteSession}. */
+export interface DeleteSessionOptions {
+  /**
+   * Ask the composed providers to stop the session's running work instead of
+   * refusing the deletion because of it. The durable removal is written first,
+   * then the stops are requested, then the session's own files are removed;
+   * running work is never awaited to settlement, and a provider failure is
+   * logged without undoing the durable removal.
+   */
+  readonly stopActivity?: boolean
+}
+
 declare module '@deepseek-ai/cordis' {
   interface Context {
     workspaceRegistry: WorkspaceRegistry
@@ -159,6 +188,9 @@ const sameIds = (left: readonly WorkspaceId[], right: readonly WorkspaceId[]): b
 
 const compareHeaders = (left: SessionHeader, right: SessionHeader): number =>
   right.createdAt - left.createdAt || String(left.id).localeCompare(String(right.id))
+
+/** Canonical session id spelling the registry is willing to delete from disk. */
+const SESSION_ID_FORMAT = /^session-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 /**
  * Durable workspace registry. Startup waits for `sessionPersistence`, builds
@@ -387,6 +419,69 @@ export class WorkspaceRegistry extends Service {
   }
 
   /**
+   * Delete one session durably and remove its own files. The id must be a
+   * canonical `session-<lowercase-uuid>`; a malformed id is refused before any
+   * state or filesystem access. The session must exist (live or in session
+   * persistence); a definite miss rejects with {@link WorkspaceUnknownSessionError}.
+   * Without `stopActivity` the session must also be inactive: the
+   * `workspace/session-activity` waterfall is asked once and any reported
+   * activity rejects with {@link WorkspaceActiveSessionError} before anything
+   * is written. With `stopActivity` the durable removal is written without an
+   * activity check, the `workspace/session-stop` providers are then asked to
+   * stop the session's work, and only then are the session's files removed.
+   *
+   * The durable removal filters the id out of every workspace record's
+   * membership and out of the registry-global archive and pin sets, each
+   * skipped when already absent. The filesystem cleanup removes the session's
+   * own directory (located through `sessionPersistence.stat` and only touched
+   * when its `realpath` stays under the resolved `sessions` root, so a
+   * traversal or symlink escape is refused) and its `session_projcache`
+   * record (ENOENT-tolerant). Every step is idempotent, and the whole
+   * operation runs under a `deleteSession` pending marker so an interruption
+   * is completed by startup recovery. An id already absent from durable state
+   * with no materialized artifact resolves without writing, asking, or
+   * stopping.
+   * @param sessionId - The session to delete; must be a canonical `session-<uuid>`.
+   * @param options - Whether running work is stopped instead of refusing.
+   * @returns resolution after durability, artifact removal, and, with `stopActivity`, after every stop request was issued.
+   */
+  deleteSession(sessionId: SessionId, options: DeleteSessionOptions = {}): Promise<void> {
+    return this.enqueueOperation(async () => {
+      if (!SESSION_ID_FORMAT.test(String(sessionId))) {
+        throw new WorkspaceSessionIdInvalidError(String(sessionId))
+      }
+      const state = this.requireState()
+      const snapshot = await this.ctx.sessionPersistence.stat(sessionId)
+      if (!this.sessionAccountedIn(state, sessionId) && snapshot?.location === undefined) {
+        // Idempotent no-op: the session is already fully removed from durable
+        // state with no materialized artifact left to clean up.
+        if (options.stopActivity === true) await this.stopSessionActivity(sessionId)
+        return
+      }
+      if (!(await this.sessionKnown(sessionId))) {
+        throw new WorkspaceUnknownSessionError(sessionId, 'delete')
+      }
+      if (options.stopActivity !== true) {
+        const activity = await this.ctx.waterfall(
+          'workspace/session-activity', { sessionId }, () => Promise.resolve([]),
+        )
+        if (activity.length > 0) throw new WorkspaceActiveSessionError(sessionId, activity)
+      }
+      await this.setState({ ...this.requireState(), pendingMutation: { operation: 'deleteSession', sessionId } })
+      await this.removeSessionFromDurableState(sessionId)
+      if (options.stopActivity === true) await this.stopSessionActivity(sessionId)
+      await this.removeSessionArtifacts(sessionId)
+      try {
+        await this.setState({ ...this.requireState(), pendingMutation: undefined })
+      } catch (error) {
+        this.ctx.logger.warn(
+          `workspace session '${sessionId}' was deleted but its pending marker could not be cleared: ${String(error)}`,
+        )
+      }
+    })
+  }
+
+  /**
    * Unarchive one session durably by dropping it from the registry-global
    * archive set; the accounting slot was never touched, so the session
    * returns to its recorded position. Unarchiving runs no session-existence
@@ -489,6 +584,86 @@ export class WorkspaceRegistry extends Service {
       for (const failure of failures) {
         this.ctx.logger.warn(`workspace: stopping session '${sessionId}' for archive failed: ${String(failure)}`)
       }
+    }
+  }
+
+  /**
+   * Whether a session id is still accounted anywhere in durable state: in a
+   * workspace record's membership or in the registry-global archive/pin sets.
+   */
+  private sessionAccountedIn(state: WorkspaceDomainState, sessionId: SessionId): boolean {
+    if (state.archivedSessionIds.includes(sessionId) || state.pinnedSessionIds.includes(sessionId)) return true
+    for (const [, record] of this.requireTable().entries()) {
+      if (record.sessionIds.includes(sessionId)) return true
+    }
+    return false
+  }
+
+  /**
+   * Filter one session id out of every workspace record's membership and out
+   * of the registry-global archive and pin sets. Each write is skipped when
+   * the id is already absent, so the pass is idempotent and safe to re-run
+   * from startup recovery.
+   */
+  private async removeSessionFromDurableState(sessionId: SessionId): Promise<void> {
+    const table = this.requireTable()
+    for (const [workspaceId, record] of table.entries()) {
+      if (!record.sessionIds.includes(sessionId)) continue
+      const updated = await table.update(workspaceId, current => ({
+        ...current,
+        sessionIds: current.sessionIds.filter(id => id !== sessionId),
+        updatedAt: new Date().toISOString(),
+      }))
+      // The durable write bypasses the entity's own `mutate` funnel, so adopt
+      // the committed record to keep `list()` from reporting a removed session.
+      this.entities.get(workspaceId)?.adoptRecord(updated)
+    }
+    const state = this.requireState()
+    if (state.archivedSessionIds.includes(sessionId) || state.pinnedSessionIds.includes(sessionId)) {
+      await this.setState({
+        ...state,
+        archivedSessionIds: state.archivedSessionIds.filter(id => id !== sessionId),
+        pinnedSessionIds: state.pinnedSessionIds.filter(id => id !== sessionId),
+      })
+    }
+  }
+
+  /**
+   * Remove one session's own filesystem artifacts: its session directory
+   * (located through `sessionPersistence.stat`, and only removed when its
+   * `realpath` stays under the resolved `sessions` root) and its
+   * `session_projcache` record (ENOENT-tolerant). Both steps are idempotent.
+   */
+  private async removeSessionArtifacts(sessionId: SessionId): Promise<void> {
+    const snapshot = await this.ctx.sessionPersistence.stat(sessionId)
+    const location = snapshot?.location
+    if (location !== undefined) {
+      const sessionDir = dirname(location.path)
+      const sessionsRoot = await realpath(dshHomePath('sessions'))
+      let resolvedDir: string | undefined
+      try {
+        resolvedDir = await realpath(sessionDir)
+      } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') resolvedDir = undefined
+        else throw error
+      }
+      if (resolvedDir !== undefined) {
+        // A resolved path equal to the sessions root itself is refused too:
+        // only a strict child may be removed, never the root or a sibling.
+        if (!resolvedDir.startsWith(sessionsRoot + sep)) {
+          throw new Error(
+            `refusing to delete session '${sessionId}': its directory '${resolvedDir}' `
+            + `escapes the sessions root '${sessionsRoot}'`,
+          )
+        }
+        await rm(sessionDir, { recursive: true, force: true })
+      }
+    }
+    const projCacheFile = join(dshHomePath('storages', 'session_projcache', 'sessions'), `${String(sessionId)}.json`)
+    try {
+      await unlink(projCacheFile)
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code !== 'ENOENT') throw error
     }
   }
 
@@ -637,6 +812,14 @@ export class WorkspaceRegistry extends Service {
     const state = this.requireState()
     const pending = state.pendingMutation
     if (pending === undefined) return
+    if (pending.operation === 'deleteSession') {
+      // The session's durable removal and artifact cleanup may be partial;
+      // re-run both, each idempotent, then clear the marker.
+      await this.removeSessionFromDurableState(pending.sessionId)
+      await this.removeSessionArtifacts(pending.sessionId)
+      await this.setState({ ...this.requireState(), pendingMutation: undefined })
+      return
+    }
     if (state.workspaceIds.includes(pending.workspaceId)) {
       throw new Error(
         `workspace domain is inconsistent: pending ${pending.operation} workspace `
