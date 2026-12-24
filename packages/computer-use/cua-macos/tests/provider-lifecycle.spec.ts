@@ -2242,7 +2242,6 @@ it('submits an operation when its listeners fail', async () => {
     if (message.type === 'warn' || message.type === 'error') logged.push({ type: message.type, args: message.args })
   } })
   f.ctx.on('cua/operation-submit', () => { throw new Error('listener threw') })
-  // oxlint-disable-next-line typescript/no-misused-promises -- exercises rejected-listener containment
   f.ctx.on('cua/operation-submit', () => Promise.reject(new Error('listener rejected')))
   const delivered = vi.fn<(event: CuaOperationSubmitEvent) => void>()
   f.ctx.on('cua/operation-submit', delivered)
