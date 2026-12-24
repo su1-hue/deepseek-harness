@@ -1,15 +1,7 @@
 /**
- * Time vocabulary shared by the boundaries that accept a caller's zone or a
- * wall-clock selector, plus one span type for elapsed and interval arithmetic.
- *
- * The library validates, canonicalizes, parses, and renders one canonical instant
- * format; it produces no model-facing text and owns no failure vocabulary. A refusal that carries a
- * reason is a discriminated result, and each caller maps that reason onto its
- * own domain code and diagnostic. `canonicalClientTimeZone` is the wire-boundary
- * form and answers a name or `undefined`; `formatFourDigitYearInstant` and
- * `resolveLocalInstant` take already-validated values and answer a string or
- * epoch milliseconds directly; `Duration` holds a span in milliseconds with no
- * implicit numeric conversion.
+ * Validates and formats time values and computes recurrences from explicit instants. Callers own timers,
+ * task state and diagnostics for rejected inputs.
+ * @see [Entry point](../README.md#entry-point)
  * @module @deepseek-ai/dsh-util-time
  */
 
@@ -42,3 +34,8 @@ export function canonicalClientTimeZone(value: string): string | undefined {
   const resolved = canonicalizeTimeZone(value)
   return resolved.kind === 'accepted' ? resolved.timeZone : undefined
 }
+
+export { Cron, CRON_SEARCH_HORIZON_YEARS } from './cron.ts'
+export type { CronFields } from './cron.ts'
+export { RRule } from './rrule.ts'
+export type { RecurrenceOccurrence, RecurrenceRejection, RecurrenceResult } from './recurrence.ts'
