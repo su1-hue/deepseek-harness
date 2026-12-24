@@ -1,0 +1,57 @@
+/* Delete-session plugin styles. The hover trash button reuses the row-action
+   icon-button shape; the confirm dialog reuses the stop-and-archive dialog's
+   activity list, in-flight status, and error line. */
+
+.iconButton {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border: none;
+  border-radius: var(--dsw-radius-xs);
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+@media (hover: hover) {
+  .iconButton:hover {
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+/* The confirm dialog's stop-and-delete button rides the error tint. */
+.deleteAction:not(:disabled) {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+/* In-flight status line under the activity list. */
+.deleteStatus {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* The stop-and-delete dialog's list of work that will be stopped. */
+.deleteActivity {
+  margin: 0 0 8px;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.deleteActivity li {
+  overflow-wrap: anywhere;
+}
+
+/* A Host rejection that is not the stop-and-delete path. */
+.deleteError {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-state-error-primary);
+}

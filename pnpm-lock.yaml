@@ -2889,6 +2889,12 @@ importers:
       '@agentia/dsh-agentia-client':
         specifier: workspace:*
         version: link:../../client/agentia-dsh
+      '@agentia/dsh-agentia-enterprise-client':
+        specifier: workspace:*
+        version: link:../../client/agentia-enterprise
+      '@agentia/dsh-agentia-enterprise-host':
+        specifier: workspace:*
+        version: link:../../host/agentia-enterprise
       '@agentia/dsh-agentia-host':
         specifier: workspace:*
         version: link:../../host/agentia-dsh
@@ -3355,9 +3361,36 @@ importers:
       '@deepseek-ai/dsh-client-test-runtime':
         specifier: workspace:*
         version: link:../../test-support/client-runtime
+      '@deepseek-ai/dsh-client-ui-layout':
+        specifier: workspace:*
+        version: link:../ui-layout
       '@deepseek-ai/dsh-client-ui-settings':
         specifier: workspace:*
         version: link:../ui-settings
+      '@deepseek-ai/dsh-client-ui-slots':
+        specifier: workspace:*
+        version: link:../ui-slots
+      react:
+        specifier: ^18.2.0
+        version: 18.3.1
+
+  packages/client/agentia-enterprise:
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-client-locale':
+        specifier: workspace:*
+        version: link:../locale
+      '@deepseek-ai/dsh-client-ui-primitives':
+        specifier: workspace:*
+        version: link:../ui-primitives
+      '@deepseek-ai/dsh-client-ui-renderer':
+        specifier: workspace:*
+        version: link:../ui-renderer
+      '@deepseek-ai/dsh-client-ui-sidebar':
+        specifier: workspace:~
+        version: link:../ui-sidebar
       '@deepseek-ai/dsh-client-ui-slots':
         specifier: workspace:*
         version: link:../ui-slots
@@ -11734,6 +11767,27 @@ importers:
       zod:
         specifier: 4.4.3
         version: 4.4.3
+
+  packages/host/agentia-enterprise:
+    dependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-host-webserver':
+        specifier: workspace:~
+        version: link:../webserver
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+
+  packages/host/delete-session:
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-host-webserver':
+        specifier: workspace:*
+        version: link:../webserver
 
   packages/host/directory-picker:
     devDependencies:

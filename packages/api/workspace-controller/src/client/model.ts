@@ -10,6 +10,8 @@ import type {
   WorkspaceBaseline,
   WorkspaceCreateRequest,
   WorkspaceCreateValue,
+  WorkspaceDeleteSessionRequest,
+  WorkspaceDeleteSessionValue,
   WorkspaceDeleteValue,
   WorkspaceInsertSessionBeforeRequest,
   WorkspaceOrderValue,
@@ -204,6 +206,25 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
       this.installPinned(this.pinnedSessionIds.filter(id => id !== sessionId))
     }
     return result
+  }
+
+  /**
+   * Delete one Session on the Host. The reply carries no set to install: the
+   * Workspace view update and the Session removal arrive through the follow
+   * stream, so this method returns the generated result without touching
+   * local state.
+   * @param sessionId - Session to delete.
+   * @param options - Whether the Host stops the Session's running work instead of refusing.
+   * @returns generated Remote result.
+   */
+  async deleteSession(
+    sessionId: WorkspaceDeleteSessionRequest['sessionId'],
+    options: Pick<WorkspaceDeleteSessionRequest, 'stopActivity'> = {},
+  ): Promise<RemoteResult<WorkspaceDeleteSessionValue>> {
+    return this.remote.deleteSession({
+      sessionId,
+      ...(options.stopActivity === true ? { stopActivity: true } : {}),
+    })
   }
 
   /**

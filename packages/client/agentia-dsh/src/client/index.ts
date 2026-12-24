@@ -7,6 +7,8 @@
 
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
 import type {} from '@deepseek-ai/dsh-client-locale/client'
+// Type-only: the frame shell's SlotMap merge (the 'shell.overlay' entry).
+import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 // Type-only: pulls the renderer's Context merge (ctx.slots).
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 // Type-only: the settings shell's SlotMap merge (the 'settings.section'

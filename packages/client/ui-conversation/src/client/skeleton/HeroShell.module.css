@@ -119,6 +119,31 @@
   }
 }
 
+/* Brand emblem theme switch, keyed on the app's own markers (ui-theme boot
+   injection and ui-layout ThemePresenter) — the same selectors as the
+   sidebar logo switch: dark is the default (incl. no marker, the pre-boot
+   state); light is html[data-ds-theme-source='light'], or 'system' with the
+   dark attribute removed. !important overrides the imgs' inline display. */
+.emblemLight {
+  display: none !important;
+}
+
+:global(html[data-ds-theme-source='light']) .emblemDark {
+  display: none !important;
+}
+
+:global(html[data-ds-theme-source='light']) .emblemLight {
+  display: block !important;
+}
+
+:global(html[data-ds-theme-source='system']) :global(body:not([data-ds-dark-theme])) .emblemDark {
+  display: none !important;
+}
+
+:global(html[data-ds-theme-source='system']) :global(body:not([data-ds-dark-theme])) .emblemLight {
+  display: block !important;
+}
+
 /* Workspace row sits 12px above the input card (figma y80 → y112). */
 .body {
   position: relative;
