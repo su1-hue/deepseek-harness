@@ -13,6 +13,9 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 // entry). Cross-plugin collaboration goes through slots, never a value import
 // (client bundle purity gate).
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+// Type-only: the layout shell's SlotMap merge (the 'shell.overlay' entry the
+// consent banner registers into).
+import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { AgentiaSection } from './AgentiaSection.tsx'
 import { ConsentBanner } from './ConsentBanner.tsx'

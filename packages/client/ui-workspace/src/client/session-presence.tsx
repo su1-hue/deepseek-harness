@@ -7,7 +7,7 @@
  * it is inert for self-hosted instances.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import css from './session-presence.module.css'
 
 type SessionPresenceProps =

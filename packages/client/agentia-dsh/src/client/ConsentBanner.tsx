@@ -5,7 +5,10 @@
  * the queue is empty or the API is unreachable.
  */
 import { useEffect, useState, type ReactElement } from 'react'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+// Type-only: pulls the layout shell's SlotMap merge (the 'shell.overlay'
+// entry this banner registers into).
+import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import { agentiaApi } from './api.ts'
 import css from './ConsentBanner.module.css'
 

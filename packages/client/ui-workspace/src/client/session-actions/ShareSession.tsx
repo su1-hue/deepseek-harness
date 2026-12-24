@@ -5,7 +5,7 @@
  * people and grants them live access to the Session's conversation.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { Button, IconPaperPlaneOutlineRegular, MenuItemButton, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconPaperPlaneOutlineRegular, MenuItemButton, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   ShareSessionInjected, SessionMenuItemProps, ShareGrant, ShareSessionDialogProps, SessionShareTarget, ShareUser,
 } from '../contract/slots.ts'

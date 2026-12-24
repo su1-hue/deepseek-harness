@@ -1,7 +1,7 @@
 /** Agentia access panel (v2) + sharing settings section: consent queue, share audit, policy editor. */
 
 import { useEffect, useState, type ReactElement } from 'react'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   agentiaApi,
   type AgentiaApp,
@@ -511,7 +511,7 @@ export function AgentiaSection({ t }: AgentiaSectionProps) {
   )
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Agentia sharing section and launcher row copy. */
     'agentia': AgentiaKey
