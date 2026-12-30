@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Supprimer la session",
+    "description": "Moitié serveur du complément Supprimer la session : une route webServer encapsulant workspaceRegistry.deleteSession du noyau, plus une sonde de capacité pour que le client détecte les anciens noyaux."
+  }
+}

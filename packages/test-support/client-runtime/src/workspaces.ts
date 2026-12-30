@@ -208,6 +208,31 @@ export class TestWorkspaces implements IWorkspaces {
   }
 
   /**
+   * Permanently delete a session (recorded). The default mirrors the
+   * production face's observable effect: the id leaves the owning
+   * Workspace's account, the archive set, and the pin set.
+   * @param sessionId - session to delete.
+   * @param options - the stopActivity echo.
+   */
+  async deleteSession(sessionId: SessionId, options?: { readonly stopActivity?: boolean }): Promise<void> {
+    this.calls.push({ method: 'deleteSession', args: [sessionId, options] })
+    const stub = this.stubs.get('deleteSession')
+    if (stub !== undefined) {
+      await (stub(sessionId, options) as Promise<void>)
+      return
+    }
+    await this.update((draft) => {
+      draft.items = draft.items.map(item =>
+        item.sessionIds.includes(sessionId)
+          ? { ...item, sessionIds: item.sessionIds.filter(id => id !== sessionId) }
+          : item,
+      )
+      draft.archivedSessionIds = draft.archivedSessionIds.filter(id => id !== sessionId)
+      draft.pinnedSessionIds = draft.pinnedSessionIds.filter(id => id !== sessionId)
+    })
+  }
+
+  /**
    * Unarchive a session (recorded). The default mirrors the production face's
    * observable effect: the id leaves the list state's archive set.
    * @param sessionId - session to unarchive.

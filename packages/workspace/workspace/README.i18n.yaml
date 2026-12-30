@@ -35,9 +35,9 @@
 /deepseek-ai-dsh-workspace/use-this-package/grouping-sessions-under-a-project:
   en: e1b4290ab984124f
   zh: 609759beb2bf4b5e
-/deepseek-ai-dsh-workspace/use-this-package/hiding-and-restoring-sessions-and-removing-projects:
-  en: 7b298aa5c48501d4
-  zh: 8ffeec728c1c13fe
+/deepseek-ai-dsh-workspace/use-this-package/hiding-restoring-and-deleting-sessions-and-removing-projects:
+  en: a7805cf061ce020b
+  zh: 1f624b7519ae721a
 /deepseek-ai-dsh-workspace/understand-the-implementation:
   en: 447ced401b3b14a8
   zh: 3ce2105605223945
@@ -45,8 +45,8 @@
   en: 3f4a21aef58c5d91
   zh: b205b7a6602fadcd
 /deepseek-ai-dsh-workspace/understand-the-implementation/api-behavior:
-  en: abc2b89a44810811
-  zh: de8b055aafe7051e
+  en: 7dd89678ea09079c
+  zh: 43cd2585acf6d699
 /deepseek-ai-dsh-workspace/understand-the-implementation/source-map:
   en: dac953da0bcc8652
   zh: 90950bceed8aab8f
@@ -78,8 +78,8 @@
   en: 524afbded27fb06b
   zh: 9dcf8539495e9c68
 /deepseek-ai-dsh-workspace/known-limitations-and-deferred-work:
-  en: 449d06fa52e334e8
-  zh: 3b66c15d1265099b
+  en: 39aa3adc49da4805
+  zh: daa2dfb7b85f177b
 /deepseek-ai-dsh-workspace/known-limitations-and-deferred-work/dev-note:
   en: ac1d08360a93382b
   zh: 6c58749bae9a6e65

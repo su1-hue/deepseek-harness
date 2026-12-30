@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "セッション削除",
+    "description": "セッション削除プラグインのホスト側：コアの workspaceRegistry.deleteSession をラップする webServer ルートと、古いコアを機能検出するためのクライアント用の能力プローブ。"
+  }
+}

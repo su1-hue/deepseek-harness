@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "delete-session",
+    "description": "Host half of the Delete session plugin: one webServer route wrapping the core workspaceRegistry.deleteSession, plus a capability probe the client uses to feature-detect older cores."
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Eliminar sesión",
+    "description": "Mitad de servidor del complemento Eliminar sesión: una ruta de webServer que envuelve workspaceRegistry.deleteSession del núcleo, más una sonda de capacidad para que el cliente detecte núcleos antiguos."
+  }
+}

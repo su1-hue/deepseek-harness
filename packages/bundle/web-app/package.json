@@ -63,6 +63,8 @@
     }
   },
   "dependencies": {
+    "@agentia/dsh-agentia-enterprise-client": "workspace:*",
+    "@agentia/dsh-agentia-enterprise-host": "workspace:*",
     "@deepseek-ai/dsh-frame-forwarding": "workspace:*",
     "@deepseek-ai/dsh-cua": "workspace:*",
     "@deepseek-ai/dsh-computer-use": "workspace:*",

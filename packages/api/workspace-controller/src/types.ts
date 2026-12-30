@@ -77,6 +77,12 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
       readonly sessionId: SessionId
       readonly beforeSessionId?: SessionId
     }
+    /**
+     * A delete named a session id that is not a canonical
+     * `session-<lowercase-uuid>`; the registry refuses it before any state or
+     * filesystem access, so the offending id is reported as a plain string.
+     */
+    'workspace/session-id-invalid': { readonly sessionId: string }
     /** No saved environment has that identity. */
     'workspace/environment-not-found': { readonly environmentId: EnvironmentId }
     /** The resource list is empty, repeats a directory, or names a new entry that is not an existing directory. */
@@ -189,6 +195,24 @@ export interface WorkspaceUnarchiveSessionRequest {
 /** Complete archived Session set after a mutation. */
 export interface WorkspaceArchiveValue {
   readonly archivedSessionIds: readonly SessionId[]
+}
+
+/** Session requested for permanent removal from the registry and its own files. */
+export interface WorkspaceDeleteSessionRequest {
+  readonly sessionId: SessionId
+  /**
+   * Stop the Session's running work — its turn, subagent descendants, owned
+   * background jobs, and active schedules — instead of refusing the deletion
+   * as `workspace/session-active`. The durable removal is written first, then
+   * the stops are requested, then the session's files are removed; the
+   * response arrives once the removal is durable and the files are gone.
+   */
+  readonly stopActivity?: boolean
+}
+
+/** Receipt after one Session is deleted from the registry and its files removed. */
+export interface WorkspaceDeleteSessionValue {
+  readonly deleted: true
 }
 
 /** Workspace whose unarchived Sessions are requested for archival. */

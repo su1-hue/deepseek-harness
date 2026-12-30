@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Sitzung löschen",
+    "description": "Sitzungs-Lösch-Plugin: ein Eintrag im Zeilenmenü, eine Schaltfläche bei der Mausüberfahrt und ein Bestätigungsdialog, der über das Core-Remote workspace.deleteSession eine Sitzung dauerhaft löscht."
+  }
+}

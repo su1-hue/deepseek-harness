@@ -91,6 +91,7 @@ export type StoredWorkspaceRecord = z.infer<typeof storedWorkspaceRecord>
 const workspacePendingMutation = z.discriminatedUnion('operation', [
   z.object({ operation: z.literal('create'), workspaceId }),
   z.object({ operation: z.literal('delete'), workspaceId }),
+  z.object({ operation: z.literal('deleteSession'), sessionId }),
 ])
 
 /**

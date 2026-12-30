@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Eliminar sesión",
+    "description": "Complemento para eliminar sesiones: una entrada del menú de fila, un botón al pasar el cursor y un diálogo de confirmación que elimina una sesión de forma permanente mediante el remoto workspace.deleteSession del núcleo."
+  }
+}
