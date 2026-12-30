@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, waitFor } from '@testing-library/react'
 import type { Context } from '@deepseek-ai/cordis'
 import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
+import type { SlotMap } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import {
   DELETE_SESSION_CAPABILITY_PATH, DELETE_SESSION_PATH,
@@ -68,7 +69,7 @@ async function bench(language: 'en' | 'zh' = 'en', handler?: FetchHandler) {
     'sidebar.workspaces.session.menu.item': { kind: 'list', scope: 'root' },
     'sidebar.workspaces.session.row.action': { kind: 'list', scope: 'root' },
     'shell.overlay': { kind: 'list', scope: 'root' },
-  }, Frame as never)
+  } as never, Frame as never)
 
   const plugin = await runtime.mount({ inject: [...inject], apply })
 
@@ -76,7 +77,7 @@ async function bench(language: 'en' | 'zh' = 'en', handler?: FetchHandler) {
 }
 
 /** Read the injected face of the entry with the given id on a slot key. */
-function face<K extends string, T>(runtime: SlotTestRuntime, key: K, id: string): T {
+function face<K extends keyof SlotMap & string, T>(runtime: SlotTestRuntime, key: K, id: string): T {
   const entry = runtime.slots.entries(key).find(e => e.options.id === id)
   if (entry === undefined || entry.inject === undefined) {
     throw new Error(`no entry with id '${id}' on '${key}'`)
@@ -138,7 +139,7 @@ describe('locale', () => {
 describe('capability probe', () => {
   it('resolves true when the core supports delete', async () => {
     const b = await bench()
-    const injected = face<never, DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
+    const injected = face<'sidebar.workspaces.session.menu.item', DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
     await waitFor(() => {
       expect(injected.hooks.capability.getSnapshot()).toBe(true)
     })
@@ -149,7 +150,7 @@ describe('capability probe', () => {
       if (url === DELETE_SESSION_CAPABILITY_PATH) return jsonResponse({ supported: false })
       return jsonResponse({ deleted: true })
     })
-    const injected = face<never, DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
+    const injected = face<'sidebar.workspaces.session.menu.item', DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
     await waitFor(() => {
       expect(injected.hooks.capability.getSnapshot()).toBe(false)
     })
@@ -160,7 +161,7 @@ describe('capability probe', () => {
       if (url === DELETE_SESSION_CAPABILITY_PATH) return jsonResponse({}, false)
       return jsonResponse({ deleted: true })
     })
-    const injected = face<never, DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
+    const injected = face<'sidebar.workspaces.session.menu.item', DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
     await waitFor(() => {
       expect(injected.hooks.capability.getSnapshot()).toBe(false)
     })
@@ -171,7 +172,7 @@ describe('capability probe', () => {
       if (url === DELETE_SESSION_CAPABILITY_PATH) throw new Error('network down')
       return jsonResponse({ deleted: true })
     })
-    const injected = face<never, DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
+    const injected = face<'sidebar.workspaces.session.menu.item', DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
     await waitFor(() => {
       expect(injected.hooks.capability.getSnapshot()).toBe(false)
     })
@@ -183,7 +184,7 @@ describe('capability probe', () => {
 describe('deleteSession', () => {
   it('deletes an idle session, navigates to a neighbour, and toasts success', async () => {
     const b = await bench()
-    const injected = face<never, DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
+    const injected = face<'sidebar.workspaces.session.menu.item', DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
 
     await b.runtime.sessions.add({ id: 'session-a', summary: { displayTitle: 'A' } })
     const idB = await b.runtime.sessions.add({ id: 'session-b', summary: { displayTitle: 'B' } })
@@ -197,7 +198,7 @@ describe('deleteSession', () => {
     await waitFor(() => {
       expect(b.openSession).toHaveBeenCalledExactlyOnceWith(idB)
     })
-    const toast = face<never, DeleteSessionToastInjected>(b.runtime, 'shell.overlay', 'delete-session.toast')
+    const toast = face<'shell.overlay', DeleteSessionToastInjected>(b.runtime, 'shell.overlay', 'delete-session.toast')
     await waitFor(() => {
       expect(toast.hooks.toast.getSnapshot()?.kind).toBe('success')
     })
@@ -205,7 +206,7 @@ describe('deleteSession', () => {
 
   it('starts a new session when the deleted current session has no neighbour', async () => {
     const b = await bench()
-    const injected = face<never, DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
+    const injected = face<'sidebar.workspaces.session.menu.item', DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
 
     const idOnly = await b.runtime.sessions.add({ id: 'session-only', summary: { displayTitle: 'Only' } })
     await act(async () => {
@@ -216,7 +217,7 @@ describe('deleteSession', () => {
     await waitFor(() => {
       expect(b.startSession).toHaveBeenCalledExactlyOnceWith()
     })
-    const toast = face<never, DeleteSessionToastInjected>(b.runtime, 'shell.overlay', 'delete-session.toast')
+    const toast = face<'shell.overlay', DeleteSessionToastInjected>(b.runtime, 'shell.overlay', 'delete-session.toast')
     await waitFor(() => {
       expect(toast.hooks.toast.getSnapshot()?.kind).toBe('success')
     })
@@ -224,7 +225,7 @@ describe('deleteSession', () => {
 
   it('does not navigate when the deleted session was not on screen', async () => {
     const b = await bench()
-    const injected = face<never, DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
+    const injected = face<'sidebar.workspaces.session.menu.item', DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
 
     const idA = await b.runtime.sessions.add({ id: 'session-a', summary: { displayTitle: 'A' } })
     await b.runtime.sessions.add({ id: 'session-b', summary: { displayTitle: 'B' } })
@@ -232,7 +233,7 @@ describe('deleteSession', () => {
     // Neither is retained in the main view.
     injected.deleteSession(idA)
     await waitFor(() => {
-      const toast = face<never, DeleteSessionToastInjected>(b.runtime, 'shell.overlay', 'delete-session.toast')
+      const toast = face<'shell.overlay', DeleteSessionToastInjected>(b.runtime, 'shell.overlay', 'delete-session.toast')
       expect(toast.hooks.toast.getSnapshot()?.kind).toBe('success')
     })
     expect(b.openSession).not.toHaveBeenCalled()
@@ -249,12 +250,12 @@ describe('deleteSession', () => {
       if (url.endsWith('/shares')) return jsonResponse({ shares })
       throw new Error(`unexpected fetch: ${url}`)
     })
-    const injected = face<never, DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
+    const injected = face<'sidebar.workspaces.session.menu.item', DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
 
     const id = await b.runtime.sessions.add({ id: 'session-run', summary: { displayTitle: 'Running' } })
     injected.deleteSession(id)
 
-    const confirm = face<never, SessionDeleteConfirmInjected>(b.runtime, 'shell.overlay', 'delete-session.confirm')
+    const confirm = face<'shell.overlay', SessionDeleteConfirmInjected>(b.runtime, 'shell.overlay', 'delete-session.confirm')
     await waitFor(() => {
       const request = confirm.hooks.deleteRequest.getSnapshot()
       expect(request).not.toBeNull()
@@ -277,12 +278,12 @@ describe('deleteSession', () => {
       if (url.endsWith('/shares')) return jsonResponse({ shares: [] })
       throw new Error(`unexpected fetch: ${url}`)
     })
-    const injected = face<never, DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
+    const injected = face<'sidebar.workspaces.session.menu.item', DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
 
     const id = await b.runtime.sessions.add({ id: 'session-job', summary: { displayTitle: 'Job' } })
     injected.deleteSession(id)
 
-    const confirm = face<never, SessionDeleteConfirmInjected>(b.runtime, 'shell.overlay', 'delete-session.confirm')
+    const confirm = face<'shell.overlay', SessionDeleteConfirmInjected>(b.runtime, 'shell.overlay', 'delete-session.confirm')
     await waitFor(() => {
       const request = confirm.hooks.deleteRequest.getSnapshot()
       expect(request!.activity).toEqual([{ kind: 'job' }])
@@ -295,12 +296,12 @@ describe('deleteSession', () => {
       if (url === DELETE_SESSION_PATH) return jsonResponse({ code: 'not-found' })
       throw new Error(`unexpected fetch: ${url}`)
     })
-    const injected = face<never, DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
+    const injected = face<'sidebar.workspaces.session.menu.item', DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
 
     const id = await b.runtime.sessions.add({ id: 'session-gone', summary: { displayTitle: 'Gone' } })
     injected.deleteSession(id)
 
-    const toast = face<never, DeleteSessionToastInjected>(b.runtime, 'shell.overlay', 'delete-session.toast')
+    const toast = face<'shell.overlay', DeleteSessionToastInjected>(b.runtime, 'shell.overlay', 'delete-session.toast')
     await waitFor(() => {
       expect(toast.hooks.toast.getSnapshot()?.kind).toBe('failure')
     })
@@ -312,12 +313,12 @@ describe('deleteSession', () => {
       if (url === DELETE_SESSION_PATH) throw new Error('network down')
       throw new Error(`unexpected fetch: ${url}`)
     })
-    const injected = face<never, DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
+    const injected = face<'sidebar.workspaces.session.menu.item', DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
 
     const id = await b.runtime.sessions.add({ id: 'session-net', summary: { displayTitle: 'Net' } })
     injected.deleteSession(id)
 
-    const toast = face<never, DeleteSessionToastInjected>(b.runtime, 'shell.overlay', 'delete-session.toast')
+    const toast = face<'shell.overlay', DeleteSessionToastInjected>(b.runtime, 'shell.overlay', 'delete-session.toast')
     await waitFor(() => {
       expect(toast.hooks.toast.getSnapshot()?.kind).toBe('failure')
     })
@@ -326,15 +327,15 @@ describe('deleteSession', () => {
   it('reports a failure when the delete response body is unreadable', async () => {
     const b = await bench('en', (url) => {
       if (url === DELETE_SESSION_CAPABILITY_PATH) return jsonResponse({ supported: true })
-      if (url === DELETE_SESSION_PATH) return { ok: true, status: 200, json: async () => { throw new Error('bad json') } } as Response
+      if (url === DELETE_SESSION_PATH) return { ok: true, status: 200, json: async () => { throw new Error('bad json') } } as unknown as Response
       throw new Error(`unexpected fetch: ${url}`)
     })
-    const injected = face<never, DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
+    const injected = face<'sidebar.workspaces.session.menu.item', DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
 
     const id = await b.runtime.sessions.add({ id: 'session-badjson', summary: { displayTitle: 'Bad' } })
     injected.deleteSession(id)
 
-    const toast = face<never, DeleteSessionToastInjected>(b.runtime, 'shell.overlay', 'delete-session.toast')
+    const toast = face<'shell.overlay', DeleteSessionToastInjected>(b.runtime, 'shell.overlay', 'delete-session.toast')
     await waitFor(() => {
       expect(toast.hooks.toast.getSnapshot()?.kind).toBe('failure')
     })
@@ -347,12 +348,12 @@ describe('deleteSession', () => {
       if (url.endsWith('/shares')) return jsonResponse({}, false)
       throw new Error(`unexpected fetch: ${url}`)
     })
-    const injected = face<never, DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
+    const injected = face<'sidebar.workspaces.session.menu.item', DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
 
     const id = await b.runtime.sessions.add({ id: 'session-refuse', summary: { displayTitle: 'Refuse' } })
     injected.deleteSession(id)
 
-    const confirm = face<never, SessionDeleteConfirmInjected>(b.runtime, 'shell.overlay', 'delete-session.confirm')
+    const confirm = face<'shell.overlay', SessionDeleteConfirmInjected>(b.runtime, 'shell.overlay', 'delete-session.confirm')
     await waitFor(() => {
       const request = confirm.hooks.deleteRequest.getSnapshot()
       expect(request).not.toBeNull()
@@ -367,12 +368,12 @@ describe('deleteSession', () => {
       if (url.endsWith('/shares')) throw new Error('shares down')
       throw new Error(`unexpected fetch: ${url}`)
     })
-    const injected = face<never, DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
+    const injected = face<'sidebar.workspaces.session.menu.item', DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
 
     const id = await b.runtime.sessions.add({ id: 'session-down', summary: { displayTitle: 'Down' } })
     injected.deleteSession(id)
 
-    const confirm = face<never, SessionDeleteConfirmInjected>(b.runtime, 'shell.overlay', 'delete-session.confirm')
+    const confirm = face<'shell.overlay', SessionDeleteConfirmInjected>(b.runtime, 'shell.overlay', 'delete-session.confirm')
     await waitFor(() => {
       const request = confirm.hooks.deleteRequest.getSnapshot()
       expect(request).not.toBeNull()
@@ -387,12 +388,12 @@ describe('deleteSession', () => {
       if (url.endsWith('/shares')) return jsonResponse({ shares: [] })
       throw new Error(`unexpected fetch: ${url}`)
     })
-    const injected = face<never, DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
+    const injected = face<'sidebar.workspaces.session.menu.item', DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
 
-    const id = await b.runtime.sessions.add({ id: 'session-notitle', summary: { displayTitle: undefined } })
+    const id = await b.runtime.sessions.add({ id: 'session-notitle', summary: {} })
     injected.deleteSession(id)
 
-    const confirm = face<never, SessionDeleteConfirmInjected>(b.runtime, 'shell.overlay', 'delete-session.confirm')
+    const confirm = face<'shell.overlay', SessionDeleteConfirmInjected>(b.runtime, 'shell.overlay', 'delete-session.confirm')
     await waitFor(() => {
       const request = confirm.hooks.deleteRequest.getSnapshot()
       expect(request!.displayTitle).toBe(id)
@@ -405,7 +406,7 @@ describe('deleteSession', () => {
 describe('stopAndDeleteSession', () => {
   it('deletes after stopping and navigates to a neighbour', async () => {
     const b = await bench()
-    const confirm = face<never, SessionDeleteConfirmInjected>(b.runtime, 'shell.overlay', 'delete-session.confirm')
+    const confirm = face<'shell.overlay', SessionDeleteConfirmInjected>(b.runtime, 'shell.overlay', 'delete-session.confirm')
 
     const idA = await b.runtime.sessions.add({ id: 'session-a', summary: { displayTitle: 'A' } })
     const idB = await b.runtime.sessions.add({ id: 'session-b', summary: { displayTitle: 'B' } })
@@ -415,7 +416,7 @@ describe('stopAndDeleteSession', () => {
 
     await confirm.stopAndDeleteSession(idB)
     expect(b.openSession).toHaveBeenCalledExactlyOnceWith(idA)
-    const toast = face<never, DeleteSessionToastInjected>(b.runtime, 'shell.overlay', 'delete-session.toast')
+    const toast = face<'shell.overlay', DeleteSessionToastInjected>(b.runtime, 'shell.overlay', 'delete-session.toast')
     expect(toast.hooks.toast.getSnapshot()?.kind).toBe('success')
   })
 
@@ -425,7 +426,7 @@ describe('stopAndDeleteSession', () => {
       if (url === DELETE_SESSION_PATH) return jsonResponse({ code: 'session-active', activity: [{ kind: 'turn' }] })
       throw new Error(`unexpected fetch: ${url}`)
     })
-    const confirm = face<never, SessionDeleteConfirmInjected>(b.runtime, 'shell.overlay', 'delete-session.confirm')
+    const confirm = face<'shell.overlay', SessionDeleteConfirmInjected>(b.runtime, 'shell.overlay', 'delete-session.confirm')
 
     const id = await b.runtime.sessions.add({ id: 'session-still', summary: { displayTitle: 'Still' } })
     await expect(confirm.stopAndDeleteSession(id)).rejects.toThrow('delete failed')
@@ -437,12 +438,12 @@ describe('stopAndDeleteSession', () => {
 describe('settle and dismiss', () => {
   it('clears the pending confirmation on settle', async () => {
     const b = await bench()
-    const confirm = face<never, SessionDeleteConfirmInjected>(b.runtime, 'shell.overlay', 'delete-session.confirm')
+    const confirm = face<'shell.overlay', SessionDeleteConfirmInjected>(b.runtime, 'shell.overlay', 'delete-session.confirm')
 
     expect(confirm.hooks.deleteRequest.getSnapshot()).toBeNull()
     // Simulate a pending request by driving the store through the injected face.
     // The store is internal, so we settle after a running refusal.
-    const injected = face<never, DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
+    const injected = face<'sidebar.workspaces.session.menu.item', DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
     const id = await b.runtime.sessions.add({ id: 'session-settle', summary: { displayTitle: 'Settle' } })
     // Override the delete response to a running refusal.
     b.fetchMock.mockImplementation((url) => {
@@ -461,8 +462,8 @@ describe('settle and dismiss', () => {
 
   it('clears the notice on dismiss', async () => {
     const b = await bench()
-    const injected = face<never, DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
-    const toast = face<never, DeleteSessionToastInjected>(b.runtime, 'shell.overlay', 'delete-session.toast')
+    const injected = face<'sidebar.workspaces.session.menu.item', DeleteSessionInjected>(b.runtime, 'sidebar.workspaces.session.menu.item', 'delete')
+    const toast = face<'shell.overlay', DeleteSessionToastInjected>(b.runtime, 'shell.overlay', 'delete-session.toast')
 
     const id = await b.runtime.sessions.add({ id: 'session-dismiss', summary: { displayTitle: 'Dismiss' } })
     injected.deleteSession(id)
