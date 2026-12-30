@@ -811,7 +811,8 @@ it.each(['desktopOnboardingVisible', 'onboarding'] as const)('hides the notifica
   }
   const notices = () => <AccountNotices renderSlot={renderSlot} {...({} as GlobalStandardProps)} {...operations}
     useAccount={selector => selector(snapshot)}
-    useTheme={selector => selector(themeOf('light'))} openSettings={openSettings} />
+    useTheme={selector => selector(themeOf('light'))}
+    useMenuItems={selector => selector(operations.hooks.menuItems.getSnapshot())} openSettings={openSettings} />
   const view = render(notices())
   expect(active).toBe(false)
   snapshot = { ...snapshot, [field]: false }
@@ -832,6 +833,7 @@ it('keeps the notification slot inactive while signed out', async () => {
   }
   render(<AccountNotices renderSlot={renderSlot} {...({} as GlobalStandardProps)} {...operations}
     useAccount={selector => selector(operations.hooks.account.getSnapshot())}
-    useTheme={selector => selector(themeOf('light'))} openSettings={() => {}} />)
+    useTheme={selector => selector(themeOf('light'))}
+    useMenuItems={selector => selector(operations.hooks.menuItems.getSnapshot())} openSettings={() => {}} />)
   expect(owners.at(-1)?.active).toBe(false)
 })

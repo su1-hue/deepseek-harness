@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Excluir sessão",
+    "description": "Metade de servidor do complemento Excluir sessão: uma rota webServer que encapsula workspaceRegistry.deleteSession do núcleo, mais uma sondagem de capacidade para o cliente detectar núcleos antigos."
+  }
+}

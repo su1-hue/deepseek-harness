@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "删除会话",
+    "description": "删除会话插件：行菜单入口、悬停按钮，以及通过核心 workspace.deleteSession 远程接口永久删除会话的确认对话框。"
+  }
+}

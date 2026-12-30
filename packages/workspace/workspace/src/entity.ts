@@ -120,10 +120,6 @@ export class WorkspaceEntity implements Workspace {
     this.record = record
   }
 
-  get path(): string {
-    return this.record.path
-  }
-
   get defaultEnvironmentId(): EnvironmentId {
     return this.record.defaultEnvironmentId
   }

@@ -77,7 +77,7 @@ async function harness(options: HarnessOptions = {}) {
     if (path === undefined) return undefined
     return {
       header: header(String(id)),
-      revision: SessionPersistenceRevision(`stat-${id}`),
+      revision: brandString<SessionPersistenceRevision>(`stat-${id}`),
       location: { kind: 'jsonl', path },
     }
   })
@@ -1431,7 +1431,7 @@ describe('registry session delete', () => {
     expect(findWs(result, idA)).toBeDefined()
     expect(findWs(result, idB)).toBeDefined()
 
-    await result.registry.deleteSession(SessionId(idA))
+    await result.registry.deleteSession(brandString<SessionId>(idA))
 
     // idA is gone from accounting; idB and its workspace are untouched.
     expect(findWs(result, idA)).toBeUndefined()
@@ -1446,12 +1446,12 @@ describe('registry session delete', () => {
     const order: string[] = []
     result.ctx.on('workspace/session-stop', ({ sessionId }) => { order.push(`stop:${sessionId}`) })
 
-    await result.registry.deleteSession(SessionId(idNoop))
+    await result.registry.deleteSession(brandString<SessionId>(idNoop))
     expect(result.changes.filter(change => change.table === '')).toEqual([])
     expect(storedState(result.pool).pendingMutation).toBeUndefined()
 
     // A no-op with stopActivity still asks providers to stop, and writes nothing.
-    await result.registry.deleteSession(SessionId(idNoop), { stopActivity: true })
+    await result.registry.deleteSession(brandString<SessionId>(idNoop), { stopActivity: true })
     expect(order).toEqual([`stop:${idNoop}`])
     expect(result.changes.filter(change => change.table === '')).toEqual([])
   })
@@ -1464,7 +1464,7 @@ describe('registry session delete', () => {
       'session-UPPER-0000-4000-8000-000000000000',
       'session-11111111-1111-4111-8111-11111111111',
     ]) {
-      await expect(result.registry.deleteSession(SessionId(bad)))
+      await expect(result.registry.deleteSession(brandString<SessionId>(bad)))
         .rejects.toMatchObject({ name: 'WorkspaceSessionIdInvalidError', sessionId: bad })
     }
     expect(result.stat).not.toHaveBeenCalled()
@@ -1477,7 +1477,7 @@ describe('registry session delete', () => {
       { initialized: true, workspaceIds: ['ws-1'] },
     )
     const result = await harness({ pool, sessions: [], statLocations: {} })
-    await expect(result.registry.deleteSession(SessionId(idUnknown)))
+    await expect(result.registry.deleteSession(brandString<SessionId>(idUnknown)))
       .rejects.toMatchObject({ name: 'WorkspaceUnknownSessionError', sessionId: idUnknown })
   })
 
@@ -1488,7 +1488,7 @@ describe('registry session delete', () => {
       const rest = await next()
       return sessionId === idActive ? [{ kind: 'probe' }, ...rest] : rest
     })
-    await expect(result.registry.deleteSession(SessionId(idActive))).rejects.toMatchObject({
+    await expect(result.registry.deleteSession(brandString<SessionId>(idActive))).rejects.toMatchObject({
       name: 'WorkspaceActiveSessionError',
       sessionId: idActive,
       activity: [{ kind: 'probe' }],
@@ -1516,7 +1516,7 @@ describe('registry session delete', () => {
     result.ctx.on('workspace/session-stop', ({ sessionId }) => { order.push(`stop:${sessionId}`) })
     result.ctx.on('domain/changed', (change) => { if (change.table === '') order.push('write') })
 
-    await result.registry.deleteSession(SessionId(idStop), { stopActivity: true })
+    await result.registry.deleteSession(brandString<SessionId>(idStop), { stopActivity: true })
     // The marker write lands first, the stop is requested after the durable
     // removal, and the marker is cleared only once the files are gone.
     expect(order).toEqual(['write', `stop:${idStop}`, 'write'])
@@ -1537,7 +1537,7 @@ describe('registry session delete', () => {
       sessions: [header(idEscape)],
       statLocations: { [idEscape]: outsideLog },
     })
-    await expect(result.registry.deleteSession(SessionId(idEscape)))
+    await expect(result.registry.deleteSession(brandString<SessionId>(idEscape)))
       .rejects.toThrow(/escapes the sessions root/)
     await expect(realpath(outside)).resolves.toBe(outside)
   })
@@ -1553,7 +1553,7 @@ describe('registry session delete', () => {
       sessions: [header(idGhost, dir, 100)],
       statLocations: { [idGhost]: ghostLog },
     })
-    await expect(result.registry.deleteSession(SessionId(idGhost))).resolves.toBeUndefined()
+    await expect(result.registry.deleteSession(brandString<SessionId>(idGhost))).resolves.toBeUndefined()
     expect(findWs(result, idGhost)).toBeUndefined()
     expect(storedState(result.pool).pendingMutation).toBeUndefined()
   })
@@ -1570,7 +1570,7 @@ describe('registry session delete', () => {
       sessions: [header(idBlocked, dir, 100)],
       statLocations: { [idBlocked]: blockedLog },
     })
-    await expect(result.registry.deleteSession(SessionId(idBlocked))).rejects.toMatchObject({ code: 'ENOTDIR' })
+    await expect(result.registry.deleteSession(brandString<SessionId>(idBlocked))).rejects.toMatchObject({ code: 'ENOTDIR' })
   })
 
   it('keeps a recoverable marker when clearing the marker fails, and clears it on retry', async () => {
@@ -1584,14 +1584,14 @@ describe('registry session delete', () => {
     })
     const warn = vi.spyOn(result.ctx.logger, 'warn').mockImplementation(() => {})
 
-    await expect(result.registry.deleteSession(SessionId(idMarker))).resolves.toBeUndefined()
+    await expect(result.registry.deleteSession(brandString<SessionId>(idMarker))).resolves.toBeUndefined()
     // The removal committed but the marker could not be cleared.
     expect(storedState(pool).pendingMutation).toEqual({ operation: 'deleteSession', sessionId: idMarker })
     expect(storedRecord(pool, result.registry.list()[0]!.id).sessionIds).toEqual([])
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('could not be cleared'))
 
     // A follow-up operation recovers the marker before running.
-    await expect(result.registry.deleteSession(SessionId(idMarker))).resolves.toBeUndefined()
+    await expect(result.registry.deleteSession(brandString<SessionId>(idMarker))).resolves.toBeUndefined()
     expect(storedState(pool).pendingMutation).toBeUndefined()
   })
 
@@ -1607,16 +1607,16 @@ describe('registry session delete', () => {
       sessions: [header(idEisdir, dir, 100)],
       statLocations: {},
     })
-    await expect(result.registry.deleteSession(SessionId(idEisdir))).rejects.toMatchObject({ code: 'EISDIR' })
+    await expect(result.registry.deleteSession(brandString<SessionId>(idEisdir))).rejects.toMatchObject({ code: 'EISDIR' })
   })
 
   it('drops an archived session from the archive set and its record in one pass', async () => {
     const dir = await makeDir('delete-archived')
     const result = await harness({ sessions: [header(idArchived, dir, 100)], statLocations: {} })
-    await result.registry.archiveSession(SessionId(idArchived))
+    await result.registry.archiveSession(brandString<SessionId>(idArchived))
     expect(result.registry.archivedSessionIds).toEqual([idArchived])
 
-    await result.registry.deleteSession(SessionId(idArchived))
+    await result.registry.deleteSession(brandString<SessionId>(idArchived))
     expect(result.registry.archivedSessionIds).toEqual([])
     expect(findWs(result, idArchived)).toBeUndefined()
     expect(storedState(result.pool).pendingMutation).toBeUndefined()
@@ -1625,10 +1625,10 @@ describe('registry session delete', () => {
   it('drops a pinned session from the pin set and its record in one pass', async () => {
     const dir = await makeDir('delete-pinned')
     const result = await harness({ sessions: [header(idPinned, dir, 100)], statLocations: {} })
-    await result.registry.pinSession(SessionId(idPinned))
+    await result.registry.pinSession(brandString<SessionId>(idPinned))
     expect(result.registry.pinnedSessionIds).toEqual([idPinned])
 
-    await result.registry.deleteSession(SessionId(idPinned))
+    await result.registry.deleteSession(brandString<SessionId>(idPinned))
     expect(result.registry.pinnedSessionIds).toEqual([])
     expect(findWs(result, idPinned)).toBeUndefined()
   })

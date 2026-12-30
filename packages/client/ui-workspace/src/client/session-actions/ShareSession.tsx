@@ -4,8 +4,8 @@
  * Sharing is an SSO-gateway feature: the dialog lists the gateway's signed-in
  * people and grants them live access to the Session's conversation.
  */
-import { useEffect, useMemo, useState } from 'react'
-import { Button, IconPaperPlaneOutlineRegular, MenuItemButton, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useCallback, useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { Button, IconPaperPlaneOutlineRegular, MenuItemButton, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   ShareSessionInjected, SessionMenuItemProps, ShareGrant, ShareSessionDialogProps, SessionShareTarget, ShareUser,
 } from '../contract/slots.ts'
@@ -31,14 +31,15 @@ export function ShareSessionMenuItem({
 }: SessionMenuItemProps<ShareSessionInjected>) {
   const [, setMenuOpen] = useMenuOpenState()
   const mayShare = useSessionAccess(sessionId, 'session/rename') || ssoRole() === 'admin'
+  const select = useCallback(() => {
+    setMenuOpen(false)
+    requestShareSession(sessionId, displayTitle)
+  }, [setMenuOpen, requestShareSession, sessionId, displayTitle])
   if (!mayShare) return null
   return (
     <MenuItemButton
       icon={<IconPaperPlaneOutlineRegular />}
-      onSelect={() => {
-        setMenuOpen(false)
-        requestShareSession(sessionId, displayTitle)
-      }}
+      onSelect={select}
     >
       {t('share')}
     </MenuItemButton>
@@ -110,11 +111,11 @@ function ShareForm({ request, settleShareSession, listShareUsers, listSessionSha
   }, [users, filter])
   const granted = (sub: string) => grants !== null && grants.some(grant => grant.sub === sub)
   const busy = pendingSub !== null
-  const close = () => {
+  const close = useCallback(() => {
     if (busy) return
     settleShareSession()
-  }
-  const toggle = (user: ShareUser) => {
+  }, [busy, settleShareSession])
+  const toggle = useCallback((user: ShareUser) => {
     if (pendingSub !== null) return
     setPendingSub(user.sub)
     setError(null)
@@ -128,7 +129,13 @@ function ShareForm({ request, settleShareSession, listShareUsers, listSessionSha
       setPendingSub(null)
       setError(reason instanceof Error ? reason.message : String(reason))
     })
-  }
+  }, [pendingSub, grants, unshareSession, shareSession, request.sessionId, listSessionShares])
+  const toggleFromEvent = useCallback((event: ReactMouseEvent<HTMLButtonElement>) => {
+    const sub = event.currentTarget.dataset.sub
+    if (sub === undefined) return
+    const user = users?.find(candidate => candidate.sub === sub)
+    if (user !== undefined) toggle(user)
+  }, [users, toggle])
   return (
     <Modal
       open
@@ -163,7 +170,8 @@ function ShareForm({ request, settleShareSession, listShareUsers, listSessionSha
             <Button
               variant={granted(user.sub) ? 'outline' : 'primary'}
               disabled={pendingSub !== null && pendingSub !== user.sub}
-              onClick={() => { toggle(user) }}
+              data-sub={user.sub}
+              onClick={toggleFromEvent}
             >
               {pendingSub === user.sub
                 ? t('share.pending')

@@ -179,7 +179,7 @@ function UngroupedProjectRow(props: ProjectRowItemProps) {
 
 /** The shared-in group's header: Sessions belonging to another account expose no local actions. */
 function SharedProjectRow(props: ProjectRowItemProps) {
-  return <ProjectRow {...props} access={{ create: false, rename: false, delete: false, reorder: false }} />
+  return <ProjectRow {...props} actions={{ reorder: false }} />
 }
 
 /** A real Workspace's header: every action asks that Workspace's resource. */

@@ -5,19 +5,13 @@
  * work before deleting it. The diagnostics for Host rejections live in the
  * injected callbacks, not here.
  */
-import { useState } from 'react'
-import type { SessionActivity } from '@deepseek-ai/dsh-api-workspace-controller/client'
-// Type-only: the family keys each provider merges; a key this program did not compile takes the generic line.
-import type {} from '@deepseek-ai/dsh-agent/types'
-import type {} from '@deepseek-ai/dsh-jobs/view'
-import type {} from '@deepseek-ai/dsh-schedule/client'
-import type {} from '@deepseek-ai/dsh-subagent/client'
+import { useCallback, useState } from 'react'
 import {
   Button, IconTrashOutlineRegular, MenuItemButton, Modal, Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
-  DeleteSessionInjected, SessionDeleteConfirmInjected, SessionDeleteConfirmProps, SessionDeleteConfirmRequest,
-  SessionDeleteMenuItemProps, SessionDeleteRowActionProps,
+  DeleteSessionInjected, SessionDeleteActivity, SessionDeleteConfirmInjected, SessionDeleteConfirmProps,
+  SessionDeleteConfirmRequest, SessionDeleteMenuItemProps, SessionDeleteRowActionProps,
 } from './contract.ts'
 import css from './DeleteSession.module.css'
 
@@ -28,18 +22,21 @@ import css from './DeleteSession.module.css'
  * @returns the row, or nothing when the caller may not delete this Session.
  */
 export function DeleteSessionMenuItem({
-  sessionId, useMenuOpenState, useSessionAccess, deleteSession, t,
+  sessionId, useMenuOpenState, useSessionAccess, useCapability, deleteSession, t,
 }: SessionDeleteMenuItemProps<DeleteSessionInjected>) {
   const [, setMenuOpen] = useMenuOpenState()
+  const supported = useCapability(capability => capability)
   const allowed = useSessionAccess(sessionId, 'workspace/deleteSession')
-  if (!allowed) return null
+  const select = useCallback(() => {
+    setMenuOpen(false)
+    deleteSession(sessionId)
+  }, [setMenuOpen, deleteSession, sessionId])
+  if (supported !== true || !allowed) return null
   return (
     <MenuItemButton
+      danger
       icon={<IconTrashOutlineRegular size={14} />}
-      onSelect={() => {
-        setMenuOpen(false)
-        deleteSession(sessionId)
-      }}
+      onSelect={select}
     >
       {t('menu.deleteSession')}
     </MenuItemButton>
@@ -53,10 +50,11 @@ export function DeleteSessionMenuItem({
  * @returns the button, or nothing when the caller may not delete this Session.
  */
 export function DeleteSessionRowButton({
-  sessionId, useSessionAccess, deleteSession, t,
+  sessionId, useSessionAccess, useCapability, deleteSession, t,
 }: SessionDeleteRowActionProps<DeleteSessionInjected>) {
+  const supported = useCapability(capability => capability)
   const allowed = useSessionAccess(sessionId, 'workspace/deleteSession')
-  if (!allowed) return null
+  if (supported !== true || !allowed) return null
   return (
     <Tooltip label={t('actions.delete')} side="bottom" align="end" delayMs={500} portal>
       <button
@@ -104,11 +102,11 @@ function DeleteConfirmForm({ request, stopAndDeleteSession, onSettle, t }: {
 }) {
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const close = () => {
+  const close = useCallback(() => {
     if (deleting) return
     onSettle()
-  }
-  const confirm = () => {
+  }, [deleting, onSettle])
+  const confirm = useCallback(() => {
     setDeleting(true)
     setError(null)
     stopAndDeleteSession(request.sessionId).then(() => {
@@ -118,7 +116,7 @@ function DeleteConfirmForm({ request, stopAndDeleteSession, onSettle, t }: {
       setDeleting(false)
       setError(reason instanceof Error ? reason.message : String(reason))
     })
-  }
+  }, [stopAndDeleteSession, request.sessionId, onSettle])
   return (
     <Modal
       open
@@ -128,7 +126,7 @@ function DeleteConfirmForm({ request, stopAndDeleteSession, onSettle, t }: {
       description={t('delete.confirm.desc', { title: request.displayTitle })}
       footer={(
         <>
-          <Button variant="outline" disabled={deleting} onClick={close}>{t('cancel')}</Button>
+          <Button variant="outline" disabled={deleting} onClick={close} data-modal-autofocus>{t('cancel')}</Button>
           <Button
             variant="outline"
             className={css.deleteAction}
@@ -145,6 +143,7 @@ function DeleteConfirmForm({ request, stopAndDeleteSession, onSettle, t }: {
           <li key={`${entry.kind}-${String(index)}`}>{activityLine(entry, t)}</li>
         ))}
       </ul>
+      {request.shared && <div className={css.deleteSharedWarning}>{t('delete.sharedWarning')}</div>}
       {deleting && <div className={css.deleteStatus} role="status">{t('delete.confirm.pending')}</div>}
       {error !== null && <div className={css.deleteError} role="alert">{error}</div>}
     </Modal>
@@ -156,7 +155,7 @@ function DeleteConfirmForm({ request, stopAndDeleteSession, onSettle, t }: {
  * carries no label). A family this dictionary does not know — a provider
  * merged into the kind map — falls through to the generic line.
  */
-function activityLine(entry: SessionActivity, t: SessionDeleteConfirmProps['t']): string {
+function activityLine(entry: SessionDeleteActivity, t: SessionDeleteConfirmProps['t']): string {
   const items = entry.items ?? []
   const n = items.length
   const names = items.map(item => item.label ?? item.id).join(t('delete.confirm.listSeparator'))

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Excluir sessão",
+    "description": "Extensão para excluir sessões: uma entrada no menu da linha, um botão ao passar o mouse e uma caixa de diálogo de confirmação que exclui uma sessão permanentemente pelo remoto workspace.deleteSession do núcleo."
+  }
+}

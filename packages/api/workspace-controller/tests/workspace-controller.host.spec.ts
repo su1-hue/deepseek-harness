@@ -399,7 +399,8 @@ describe('WorkspaceController commands', () => {
       const created = await controller.create({ path: stageDir(root, 'delete-me') })
       const workspace = ctx.workspaceRegistry.get(created.workspace.workspaceId)
       if (workspace === undefined) throw new Error('fixture Workspace disappeared')
-      const live = ctx.sessions.create(SessionId('session-11111111-2222-4333-8444-555555555555'), {
+      const live = await createLiveSession(ctx, {
+        id: brandString<SessionId>('session-11111111-2222-4333-8444-555555555555'),
         meta: { cwd: created.workspace.path },
       })
       await workspace.attachSession(live.id)
@@ -410,7 +411,7 @@ describe('WorkspaceController commands', () => {
 
       // An id the registry never accounted for resolves as an idempotent no-op.
       await expect(controller.deleteSession({
-        sessionId: SessionId('session-aaaa0000-bbbb-4ccc-8ddd-eeeeffff0000'),
+        sessionId: brandString<SessionId>('session-aaaa0000-bbbb-4ccc-8ddd-eeeeffff0000'),
       })).resolves.toEqual({ deleted: true })
 
       // An active Session is refused with the activity that still runs, and nothing is written.

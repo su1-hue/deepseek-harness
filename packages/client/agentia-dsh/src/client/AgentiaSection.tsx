@@ -1,7 +1,7 @@
 /** Agentia access panel (v2) + sharing settings section: consent queue, share audit, policy editor. */
 
-import { useEffect, useState, type ReactElement } from 'react'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { useCallback, useEffect, useState, type ReactElement } from 'react'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   agentiaApi,
   type AgentiaApp,
@@ -253,8 +253,8 @@ export function AgentiaSection({ t }: AgentiaSectionProps) {
   const newIdValid = /^[a-z0-9-]+$/.test(newId)
   // Shared wrappers: the level toggle only renders on connected rows and the
   // connect button only on off rows, so each callback is wired once.
-  const handleLevel = (id: string, level: AgentiaAppLevel) => { void changeLevel(id, level) }
-  const handleConnect = (id: string) => { void connect(id) }
+  const handleLevel = useCallback((id: string, level: AgentiaAppLevel) => { void changeLevel(id, level) }, [changeLevel])
+  const handleConnect = useCallback((id: string) => { void connect(id) }, [connect])
 
   return (
     <div className={css.section}>
@@ -511,7 +511,7 @@ export function AgentiaSection({ t }: AgentiaSectionProps) {
   )
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Agentia sharing section and launcher row copy. */
     'agentia': AgentiaKey

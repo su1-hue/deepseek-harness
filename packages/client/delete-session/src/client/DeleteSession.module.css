@@ -55,3 +55,14 @@
   line-height: 18px;
   color: var(--dsw-alias-state-error-primary);
 }
+
+/* The shared-session warning: deleting removes the Session for everyone it is shared with. */
+.deleteSharedWarning {
+  margin-bottom: 8px;
+  padding: 6px 10px;
+  border-radius: var(--dsw-radius-xs);
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 16%, transparent);
+  color: var(--dsw-alias-state-warn-label);
+  font-size: 12px;
+  line-height: 18px;
+}

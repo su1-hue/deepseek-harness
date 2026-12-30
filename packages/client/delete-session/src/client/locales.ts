@@ -22,10 +22,20 @@ export const zh = {
   'delete.confirm.listSeparator': '、',
   'delete.confirm.action': '停止并删除',
   'delete.confirm.pending': '正在停止并删除…',
+  'delete.sharedWarning': '该会话已共享。删除后，所有被共享的人都将失去访问权限。',
+  'delete.toast.success': '会话已删除',
+  'delete.toast.failure': '删除失败',
 } satisfies Record<string, string>
 
 /** The delete-session namespace key union. */
 export type DeleteSessionKey = keyof typeof zh
+
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+  interface LocaleNamespaceMap {
+    /** The delete-session surface's copy: the row actions and the stop-and-delete dialog. */
+    deleteSession: DeleteSessionKey
+  }
+}
 
 export const en = {
   'menu.deleteSession': 'Delete session',
@@ -45,6 +55,9 @@ export const en = {
   'delete.confirm.listSeparator': ', ',
   'delete.confirm.action': 'Stop and delete',
   'delete.confirm.pending': 'Stopping and deleting…',
+  'delete.sharedWarning': 'This session is shared. Deleting it removes access for everyone it is shared with.',
+  'delete.toast.success': 'Session deleted',
+  'delete.toast.failure': 'Delete failed',
 } satisfies Record<DeleteSessionKey, string>
 
 export const ja = {
@@ -65,6 +78,9 @@ export const ja = {
   'delete.confirm.listSeparator': '、',
   'delete.confirm.action': '停止して削除',
   'delete.confirm.pending': '停止して削除中…',
+  'delete.sharedWarning': 'このセッションは共有されています。削除すると、共有先のすべての人のアクセスがなくなります。',
+  'delete.toast.success': 'セッションを削除しました',
+  'delete.toast.failure': '削除に失敗しました',
 } satisfies Record<DeleteSessionKey, string>
 
 export const es = {
@@ -85,6 +101,9 @@ export const es = {
   'delete.confirm.listSeparator': ', ',
   'delete.confirm.action': 'Detener y eliminar',
   'delete.confirm.pending': 'Deteniendo y eliminando…',
+  'delete.sharedWarning': 'Esta sesión está compartida. Al eliminarla se quita el acceso a todas las personas con quienes está compartida.',
+  'delete.toast.success': 'Sesión eliminada',
+  'delete.toast.failure': 'Error al eliminar',
 } satisfies Record<DeleteSessionKey, string>
 
 export const fr = {
@@ -105,6 +124,9 @@ export const fr = {
   'delete.confirm.listSeparator': ', ',
   'delete.confirm.action': 'Arrêter et supprimer',
   'delete.confirm.pending': 'Arrêt et suppression en cours…',
+  'delete.sharedWarning': 'Cette session est partagée. La supprimer retire l\'accès à toutes les personnes avec qui elle est partagée.',
+  'delete.toast.success': 'Session supprimée',
+  'delete.toast.failure': 'Échec de la suppression',
 } satisfies Record<DeleteSessionKey, string>
 
 export const de = {
@@ -125,6 +147,9 @@ export const de = {
   'delete.confirm.listSeparator': ', ',
   'delete.confirm.action': 'Stoppen und löschen',
   'delete.confirm.pending': 'Wird gestoppt und gelöscht…',
+  'delete.sharedWarning': 'Diese Sitzung ist geteilt. Beim Löschen wird allen Personen, mit denen sie geteilt ist, der Zugriff entzogen.',
+  'delete.toast.success': 'Sitzung gelöscht',
+  'delete.toast.failure': 'Löschen fehlgeschlagen',
 } satisfies Record<DeleteSessionKey, string>
 
 export const ru = {
@@ -145,6 +170,9 @@ export const ru = {
   'delete.confirm.listSeparator': ', ',
   'delete.confirm.action': 'Остановить и удалить',
   'delete.confirm.pending': 'Остановка и удаление…',
+  'delete.sharedWarning': 'Эта сессия общая. При удалении у всех, кому она передана, будет отозван доступ.',
+  'delete.toast.success': 'Сессия удалена',
+  'delete.toast.failure': 'Не удалось удалить',
 } satisfies Record<DeleteSessionKey, string>
 
 export const pt = {
@@ -165,4 +193,7 @@ export const pt = {
   'delete.confirm.listSeparator': ', ',
   'delete.confirm.action': 'Parar e excluir',
   'delete.confirm.pending': 'Interrompendo e excluindo…',
+  'delete.sharedWarning': 'Esta sessão está compartilhada. Ao excluí-la, o acesso é removido para todas as pessoas com quem ela é compartilhada.',
+  'delete.toast.success': 'Sessão excluída',
+  'delete.toast.failure': 'Falha ao excluir',
 } satisfies Record<DeleteSessionKey, string>

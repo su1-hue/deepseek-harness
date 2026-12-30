@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "delete-session",
+    "description": "Delete session plugin: a row-menu entry, a hover button, and a confirmation dialog that permanently deletes a session over the core workspace.deleteSession remote."
+  }
+}

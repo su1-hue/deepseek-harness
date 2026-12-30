@@ -780,7 +780,7 @@ export class WorkspaceRegistry extends Service {
       }))
       // The durable write bypasses the entity's own `mutate` funnel, so adopt
       // the committed record to keep `list()` from reporting a removed session.
-      this.entities.get(workspaceId)?.adoptRecord(updated)
+      this.entities.get(workspaceId)?.adoptRecord(currentWorkspaceRecord(workspaceId, updated))
     }
     const state = this.requireState()
     if (state.archivedSessionIds.includes(sessionId) || state.pinnedSessionIds.includes(sessionId)) {

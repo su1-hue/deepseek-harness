@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Supprimer la session",
+    "description": "Complement de suppression de session : une entrée du menu de ligne, un bouton au survol et une boîte de dialogue de confirmation qui supprime définitivement une session via le distant workspace.deleteSession du noyau."
+  }
+}

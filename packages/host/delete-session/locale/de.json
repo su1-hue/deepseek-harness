@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Sitzung löschen",
+    "description": "Serverhälfte des Plugins Sitzung löschen: eine webServer-Route, die das Core-registry workspaceRegistry.deleteSession kapselt, plus eine Fähigkeitsprüfung, mit der der Client ältere Kerne erkennt."
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "删除会话",
+    "description": "「删除会话」插件的主机端：一条封装核心 workspaceRegistry.deleteSession 的 webServer 路由，以及供客户端特性检测旧版核心的能力探测接口。"
+  }
+}
